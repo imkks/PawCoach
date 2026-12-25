@@ -253,7 +253,7 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     onAction = { nav(Route.Main(Tab.Train)) }
                 )
             } else {
-                val locked = nextLesson.premium && !ui.user.premium
+                val locked = nextLesson.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
                 val tint = parseColour(nextProgramme?.colour, MaterialTheme.colorScheme.primary)
                 PawCard(
                     modifier = Modifier.fillMaxWidth(),

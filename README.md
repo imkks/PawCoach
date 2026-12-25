@@ -94,3 +94,29 @@ app/src/main/assets/seed-content.json   content pack (replace with real exports)
 3. Send content exports (Woofz catalogue + plan rules, GoDog Firestore
    lessons/sections/breeds/health, media manifests) to replace the seed pack.
 4. Play Console: create billing products, release signing, store listing.
+
+## v2 — features-complete, placeholder content (2026-12-25)
+
+Krish reviews features first; final content list comes later and drops in
+one-time. Full checklist + placeholder map: `FEATURES-V2.md`.
+
+- Real catalogue bundled: `app/src/main/assets/core-pack.json` (2.58 MB,
+  converted from extracted Woofz snapshot + GoDog articles by
+  `tools/convert_content.py`): 79 programmes, 1,067 lessons, 70 commands,
+  102 articles, 786 breeds, 1,290 exam questions, 300 insights.
+- 70-pack registry (`data/Packs.kt`, `assets/packs-manifest.json`), pack
+  manager UI, WorkManager download engine (resumable, SHA-256, zip-slip
+  safe), SAF file import, placeholder pack install for offline review.
+- Video lesson player, full-catalogue search/collections, plan-rules v2,
+  adaptive difficulty, puppy calendar, behaviour diary, games, breed-ID
+  quiz, trainer audio engine, trend charts, family share, certificate
+  share PNG. Dummy content is labelled PLACEHOLDER in UI.
+- **Paywall OFF for review:** `platform/FeatureFlags.kt`
+  `PAYWALL_ENABLED = false` unlocks everything; flip to re-enable.
+  `CDN_BASE_URL` is a placeholder — set real CDN there (one line).
+- INTERNET permission: download-only (explicit tap → static pack → offline
+  forever). No account/polling/analytics. Justification in manifest.
+- Tests: 57 unit tests (Logic + LogicV2 + Pack). Gradle test executor is
+  broken in the build sandbox; run via JUnitCore (see FEATURES-V2.md QA).
+- Repo note: `gradlew` lost its exec bit through the GitHub snapshot push —
+  CI runs `chmod +x gradlew` first; locally `chmod +x gradlew` once.

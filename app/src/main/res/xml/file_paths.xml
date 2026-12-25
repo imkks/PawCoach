@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider paths for ShareExport: generated certificate PNGs (cache),
+     backup/family-share JSON (files/exports) and installed content packs.
+     Nothing else in app storage is shareable. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+    <files-path name="exports" path="exports/" />
+    <files-path name="packs" path="packs/" />
+</paths>

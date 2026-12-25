@@ -490,7 +490,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         PawCard(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                if (article.premium && !ui.user.premium) {
+                                if (article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) {
                                     nav(Route.Paywall)
                                 } else {
                                     nav(Route.ArticleDetail(article.id))
@@ -511,7 +511,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                LockBadge(premium = article.premium && !ui.user.premium)
+                                LockBadge(premium = article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium))
                                 Spacer(Modifier.width(6.dp))
                                 PawIcon(
                                     name = PawIconName.ChevronRight,

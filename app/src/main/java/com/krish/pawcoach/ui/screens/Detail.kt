@@ -106,7 +106,7 @@ fun SolverScreen(
     val dogName = dog?.name ?: "your dog"
     val progress = ui.user.activeProgress()
     val checkedDays = progress.solverDays[solver.id] ?: emptySet()
-    val locked = solver.premium && !ui.user.premium
+    val locked = solver.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
     val isFavourite = solver.id in progress.favourites
 
     LazyColumn(
@@ -486,7 +486,7 @@ fun ArticleScreen(
     val dog = ui.user.activeDog()
     val dogName = dog?.name ?: "your dog"
     val progress = ui.user.activeProgress()
-    val locked = article.premium && !ui.user.premium
+    val locked = article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
     val isFavourite = article.id in progress.favourites
     val related = ui.content.articles
         .filter { it.id != article.id }
@@ -657,7 +657,7 @@ fun ArticleScreen(
                 SectionTitle(title = "Keep learning")
             }
             items(related, key = { "related-${it.id}" }) { relatedArticle ->
-                val relatedLocked = relatedArticle.premium && !ui.user.premium
+                val relatedLocked = relatedArticle.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
                 PawCard(
                     modifier = Modifier.fillMaxWidth().animateItem(),
                     onClick = {
@@ -737,7 +737,7 @@ fun BreedScreen(
     val progress = ui.user.activeProgress()
     val isFavourite = breed.id in progress.favourites
     val programme = ui.content.programme(breed.programmeId)
-    val programmeLocked = programme?.premium == true && !ui.user.premium
+    val programmeLocked = programme?.premium == true && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
 
     LazyColumn(
         modifier = Modifier

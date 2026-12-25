@@ -14,7 +14,7 @@ import com.google.gson.Gson
  */
 object ContentLoader {
 
-    private const val ASSET = "seed-content.json"
+    private const val ASSET = "core-pack.json"
 
     @Volatile
     private var cached: ContentPack? = null

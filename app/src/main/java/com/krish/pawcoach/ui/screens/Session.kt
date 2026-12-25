@@ -113,7 +113,7 @@ fun SessionScreen(
     val dog = ui.user.activeDog()
     val progress = ui.user.activeProgress()
     val wasCompleted = remember(lessonId, ui.loaded) { lessonId in progress.completedLessons }
-    val locked = lesson.premium && !ui.user.premium && !wasCompleted
+    val locked = lesson.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium) && !wasCompleted
 
     val steps = remember(lesson.id) {
         lesson.steps.ifEmpty {
@@ -224,6 +224,8 @@ fun SessionScreen(
                         progress = (pagerState.currentPage + 1).toFloat() / pageCount.toFloat(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton(text = "Watch lesson video", modifier = Modifier.fillMaxWidth()) { nav(Route.LessonVideo(lesson.id)) }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = if (pagerState.currentPage < steps.size) {
@@ -700,7 +702,7 @@ private fun CelebrationScreen(
             }
             Spacer(Modifier.height(26.dp))
             if (nextLesson != null) {
-                val nextLocked = nextLesson.premium && !premium
+                val nextLocked = nextLesson.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(premium)
                 PrimaryButton(
                     text = if (nextLocked) {
                         "Unlock next: ${nextLesson.title}"

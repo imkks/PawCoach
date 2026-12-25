@@ -155,6 +155,18 @@ fun PawCoachApp(vm: PawViewModel = viewModel()) {
                             Route.Paywall -> PaywallScreen(vm, nav, back)
                             Route.Settings -> SettingsScreen(vm, nav, back)
                             Route.Walk -> WalkScreen(vm, nav, back)
+                            Route.PackManager -> com.krish.pawcoach.ui.screens.PackManagerRoute(vm, back)
+                            Route.Search -> com.krish.pawcoach.ui.screens.CatalogueSearchRoute(vm, nav, back)
+                            Route.Collections -> com.krish.pawcoach.ui.screens.CollectionsRoute(vm, nav, back)
+                            Route.PuppyCalendar -> com.krish.pawcoach.ui.screens.PuppyCalendarRoute(vm, nav, back)
+                            Route.BehaviourDiary -> com.krish.pawcoach.ui.screens.BehaviourDiaryRoute(vm, back)
+                            Route.Games -> com.krish.pawcoach.ui.screens.GamesRoute(vm, back)
+                            Route.BreedId -> com.krish.pawcoach.ui.screens.BreedIdRoute(vm, nav, back)
+                            Route.FamilyShare -> com.krish.pawcoach.ui.screens.FamilyShareRoute(vm, back)
+                            Route.Moments -> com.krish.pawcoach.ui.screens.MomentsRoute(vm, back)
+                            Route.TrainerAudio -> com.krish.pawcoach.ui.screens.TrainerAudioRoute(vm, back)
+                            Route.WellnessTrends -> com.krish.pawcoach.ui.screens.WellnessTrendsRoute(vm, back)
+                            is Route.LessonVideo -> com.krish.pawcoach.ui.screens.LessonVideoRoute(vm, route.lessonId, nav, back)
                         }
                     }
                 }

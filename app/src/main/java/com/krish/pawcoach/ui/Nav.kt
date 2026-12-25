@@ -15,4 +15,17 @@ sealed interface Route {
     data object Paywall : Route
     data object Settings : Route
     data object Walk : Route
+    // v2 feature-complete routes (placeholder content where packs pending)
+    data object PackManager : Route
+    data object Search : Route
+    data object Collections : Route
+    data object PuppyCalendar : Route
+    data object BehaviourDiary : Route
+    data object Games : Route
+    data object BreedId : Route
+    data object FamilyShare : Route
+    data object Moments : Route
+    data object TrainerAudio : Route
+    data object WellnessTrends : Route
+    data class LessonVideo(val lessonId: String) : Route
 }

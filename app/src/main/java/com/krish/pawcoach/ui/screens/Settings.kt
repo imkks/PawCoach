@@ -157,6 +157,17 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
             }
         }
 
+        item {
+            PawCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Content packs & storage", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("70 packs planned. Core catalogue is bundled; video/language packs download once, then work offline. Placeholder packs install locally for review.", style = MaterialTheme.typography.bodyMedium)
+                    PrimaryButton(text = "Open pack manager", modifier = Modifier.fillMaxWidth()) { nav(Route.PackManager) }
+                    Text("Content version: " + com.krish.pawcoach.platform.FeatureFlags.CONTENT_VERSION + " • Paywall enabled: " + com.krish.pawcoach.platform.FeatureFlags.PAYWALL_ENABLED, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
         // ---- Premium ---------------------------------------------------------
         item {
             PawCard(modifier = Modifier.fillMaxWidth()) {

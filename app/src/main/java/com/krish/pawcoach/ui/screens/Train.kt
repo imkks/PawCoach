@@ -137,6 +137,28 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
         }
 
+        item(key = "v2hub") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Explore PawCoach v2", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Full catalogue is in. Video and language packs are placeholders until the content list lands — every feature below works end to end.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { ChipPill("Search all", false) { nav(Route.Search) } }
+                    item { ChipPill("Collections", false) { nav(Route.Collections) } }
+                    item { ChipPill("Puppy calendar", false) { nav(Route.PuppyCalendar) } }
+                    item { ChipPill("Games", false) { nav(Route.Games) } }
+                    item { ChipPill("Breed-ID quiz", false) { nav(Route.BreedId) } }
+                    item { ChipPill("Trainer audio", false) { nav(Route.TrainerAudio) } }
+                    item { ChipPill("Content packs", false) { nav(Route.PackManager) } }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { ChipPill("Behaviour diary", false) { nav(Route.BehaviourDiary) } }
+                    item { ChipPill("Moments", false) { nav(Route.Moments) } }
+                    item { ChipPill("Wellness trends", false) { nav(Route.WellnessTrends) } }
+                    item { ChipPill("Family share", false) { nav(Route.FamilyShare) } }
+                }
+            }
+        }
+
         item(key = "search") {
             OutlinedTextField(
                 value = query,
@@ -209,7 +231,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     programme = programme,
                     completed = completed,
                     total = programme.lessonIds.size,
-                    locked = programme.premium && !ui.user.premium,
+                    locked = programme.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium),
                     isFavourite = programme.id in favourites,
                     modifier = Modifier.animateItem(),
                     onFavourite = {
@@ -218,7 +240,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     },
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (programme.premium && !ui.user.premium) {
+                        if (programme.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) {
                             nav(Route.Paywall)
                         } else {
                             nav(Route.ProgrammeDetail(programme.id))
@@ -235,7 +257,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             item(key = "commands") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(commands, key = { "command-${it.id}" }) { command ->
-                        val locked = command.premium && !ui.user.premium
+                        val locked = command.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
                         PawCard(
                             modifier = Modifier.width(168.dp),
                             onClick = {
@@ -294,13 +316,13 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 SolverRow(
                     solver = solver,
                     checkedDays = progress.solverDays[solver.id]?.size ?: 0,
-                    locked = solver.premium && !ui.user.premium,
+                    locked = solver.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium),
                     isFavourite = solver.id in favourites,
                     modifier = Modifier.animateItem(),
                     onFavourite = { vm.toggleFavourite(solver.id) },
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (solver.premium && !ui.user.premium) {
+                        if (solver.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) {
                             nav(Route.Paywall)
                         } else {
                             nav(Route.SolverDetail(solver.id))
@@ -355,13 +377,13 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             items(articles, key = { "article-${it.id}" }) { article ->
                 ArticleRow(
                     article = article,
-                    locked = article.premium && !ui.user.premium,
+                    locked = article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium),
                     isFavourite = article.id in favourites,
                     modifier = Modifier.animateItem(),
                     onFavourite = { vm.toggleFavourite(article.id) },
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (article.premium && !ui.user.premium) {
+                        if (article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) {
                             nav(Route.Paywall)
                         } else {
                             nav(Route.ArticleDetail(article.id))
@@ -476,7 +498,7 @@ fun ProgrammeDetailScreen(
     val lessons = ui.content.lessonsOf(programme)
     val completedCount = lessons.count { it.id in progress.completedLessons }
     val currentIndex = lessons.indexOfFirst { it.id !in progress.completedLessons }
-    val programmeLocked = programme.premium && !ui.user.premium
+    val programmeLocked = programme.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
     val tint = parseColour(programme.colour, MaterialTheme.colorScheme.primary)
     val isFavourite = programme.id in progress.favourites
 
@@ -660,7 +682,7 @@ fun ProgrammeDetailScreen(
                 itemsIndexed(lessons, key = { _, lesson -> "lesson-${lesson.id}" }) { index, lesson ->
                     val done = lesson.id in progress.completedLessons
                     val isCurrent = index == currentIndex
-                    val lessonLocked = lesson.premium && !ui.user.premium
+                    val lessonLocked = lesson.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
                     val sequenceLocked = !done && !isCurrent
                     PawCard(
                         modifier = Modifier
@@ -833,7 +855,7 @@ fun ProgrammeDetailScreen(
                         programmeLocked -> nav(Route.Paywall)
                         lessons.isEmpty() -> back()
                         currentLesson == null -> nav(Route.Exam)
-                        currentLesson.premium && !ui.user.premium -> nav(Route.Paywall)
+                        currentLesson.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium) -> nav(Route.Paywall)
                         else -> nav(Route.Session(currentLesson.id))
                     }
                 }

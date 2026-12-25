@@ -690,7 +690,7 @@ fun PlanSummaryScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 PawCard(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        if (programme.premium && !ui.user.premium) {
+                        if (programme.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) {
                             nav(Route.Paywall)
                         } else {
                             nav(Route.ProgrammeDetail(programme.id))
@@ -708,7 +708,7 @@ fun PlanSummaryScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             DogIllustration(
                                 modifier = Modifier
                                     .size(84.dp)
-                                    .alpha(if (programme.premium && !ui.user.premium) 0.55f else 1f),
+                                    .alpha(if (programme.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) 0.55f else 1f),
                                 seed = programme.id.hashCode(),
                                 happy = true
                             )
@@ -787,7 +787,7 @@ fun PlanSummaryScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(12.dp))
-                val locked = firstLesson.premium && !ui.user.premium
+                val locked = firstLesson.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
                 PawCard(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
@@ -891,7 +891,7 @@ fun PlanSummaryScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     text = "View the full programme",
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (programme.premium && !ui.user.premium) {
+                    if (programme.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) {
                         nav(Route.Paywall)
                     } else {
                         nav(Route.ProgrammeDetail(programme.id))

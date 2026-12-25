@@ -1,0 +1,1266 @@
+{
+  "articles": [
+    {
+      "body": [
+        "Dogs are talking all the time; most of it just isn't barking. A loose, wiggly body with a sweeping tail and soft eyes usually means a relaxed, friendly dog. A stiff body, hard stare and weight shifted forward means arousal or tension — even if the tail is wagging. Wagging tells you the dog is activated, not that he is happy, which is why reading the whole body matters more than any single signal.",
+        "Learn the early, quiet signals and you will rarely see the loud ones. Lip licking, yawning when not tired, turning the head away, showing the whites of the eyes ('whale eye') and freezing are all ways a dog says 'I'm uncomfortable'. These are gifts: they give you a chance to add distance or change the situation before growling or snapping becomes necessary.",
+        "Context is everything. A play bow with bouncy movement invites play; the same bow held stiffly can be a stretch or a stress release. Rolling over can mean 'rub my belly' from a loose, wiggly dog, or 'please back off' from a tense one. Watch what happens next — dogs tell you whether you read them right by relaxing or escalating.",
+        "With Milo, practise narrating what you see on walks: 'soft body, looking away, choosing to sniff — he's fine with that dog at this distance.' That habit builds the judgement that keeps training sessions at the right difficulty and prevents most behaviour problems before they start.",
+        "Finally, respect the signals you see. If your dog asks for space, give it. Dogs whose quiet signals work rarely need loud ones, and that trust is the foundation every other lesson in this app is built on."
+      ],
+      "category": "Behaviour",
+      "id": "reading-dog-body-language",
+      "minutes": 5,
+      "premium": false,
+      "takeaways": [
+        "Read the whole body, not just the tail",
+        "Lip licks, yawns and look-aways are early stress signals",
+        "Context decides what a signal means",
+        "Honouring quiet signals prevents loud ones"
+      ],
+      "title": "Reading Your Dog's Body Language"
+    },
+    {
+      "body": [
+        "A five-month-old puppy like Milo still needs around 16 to 18 hours of sleep a day. That surprises most owners, who expect a puppy to be awake whenever they are. In practice, an overtired puppy looks a lot like a badly behaved one: mouthing everything, barking at nothing, zooming around the room and ignoring cues he knew perfectly yesterday.",
+        "Sleep is when learning consolidates. Short training sessions followed by proper rest produce faster progress than drilling a tired puppy. If Milo suddenly 'forgets' his sit or starts biting sleeves, the answer is often a nap in his pen, not more repetitions.",
+        "Build a rhythm: toilet, play or training, toilet, then a settle with a chew in a quiet spot. Puppies who learn that calm resting is part of the day become dogs who can switch off in cafes, offices and other people's houses — one of the most valuable life skills you can teach.",
+        "Protect sleep like you protect training time. Let sleeping puppies lie, keep his resting place out of household traffic, and be suspicious of advice that a puppy must be 'tired out' with ever-longer exercise. Brains tire faster than bodies, and a rested puppy is a trainable puppy."
+      ],
+      "category": "Puppy Care",
+      "id": "puppy-sleep-and-settling",
+      "minutes": 4,
+      "premium": false,
+      "takeaways": [
+        "Puppies need 16–18 hours of sleep daily",
+        "Overtired puppies mouth, bark and ignore cues",
+        "Learning consolidates during sleep",
+        "Teach an off-switch: settle is a skill"
+      ],
+      "title": "Puppy Sleep: The Underrated Training Tool"
+    },
+    {
+      "body": [
+        "Ten minutes of sniffing can tire a dog more than half an hour of pavement walking. Enrichment — activities that let a dog use his nose, brain and natural behaviours — is the cheapest behaviour medicine available, and most of it costs nothing.",
+        "Start with food. Scatter part of Milo's breakfast in the grass and let him forage for it. Roll kibble in a towel and let him unroll it. Freeze a stuffed toy for a long, calming lick session. Feeding from a bowl takes ninety seconds; feeding as a puzzle can occupy twenty contented minutes.",
+        "Then add novelty. Cardboard boxes to shred (supervised), a new walking route, different surfaces underfoot, and short 'find it' games with hidden treats all build confidence in a young dog. Rotate toys rather than leaving everything out — a toy that reappears after a week is interesting again.",
+        "Watch the balance, though. Enrichment should leave Milo pleasantly tired and ready to settle, not frantic. If an activity winds him up rather than down, make it easier, shorter, or swap it for sniffing and licking, which naturally lower arousal.",
+        "Aim for one enrichment activity a day alongside training and walks. Owners who do this consistently report fewer chewed shoes, less barking and a dog who settles in the evening — not because the dog is exhausted, but because his needs were actually met."
+      ],
+      "category": "Enrichment",
+      "id": "enrichment-on-a-budget",
+      "minutes": 5,
+      "premium": true,
+      "takeaways": [
+        "Sniffing tires dogs faster than walking",
+        "Turn meals into puzzles and foraging games",
+        "Rotate toys and add novelty weekly",
+        "Good enrichment ends in settling, not frantic energy"
+      ],
+      "title": "Enrichment on a Budget: Tiring the Brain"
+    },
+    {
+      "body": [
+        "Socialisation is not about meeting as many dogs and people as possible. It is about a puppy learning that the world is safe and mostly boring. A puppy who watches traffic, children and other dogs calmly from a distance is being socialised better than one dragged into greetings he did not choose.",
+        "Quality beats quantity. A handful of calm, controlled experiences — a steady adult dog, a kind stranger who lets the puppy approach, novel surfaces and sounds at low intensity — teach more than a chaotic dog park session that leaves a puppy overwhelmed or rehearsing rude behaviour.",
+        "Let Milo set the distance. If he wants to watch from behind your legs, that is information, not failure. Reward calm observation, and let curiosity pull him closer in his own time. Forced greetings teach puppies that their signals do not work, which is the opposite of confidence.",
+        "Keep socialisation going beyond the early weeks, but change the goal: from exposure to neutrality. The adult dog you want is not one who must greet every dog, but one who can walk past them relaxed. That neutrality is built now, one boring, rewarded pass at a time."
+      ],
+      "category": "Puppy Care",
+      "id": "socialisation-done-right",
+      "minutes": 6,
+      "premium": true,
+      "takeaways": [
+        "Calm observation beats forced greetings",
+        "Quality of experiences over quantity",
+        "Let the puppy choose distance",
+        "Aim for neutrality, not excitement"
+      ],
+      "title": "Socialisation Done Right (It's Not Dog Parks)"
+    }
+  ],
+  "breeds": [
+    {
+      "barking": 2,
+      "care": "Daily exercise plus brain work; brush the double coat several times a week and expect shedding. Prone to weight gain — measure food and use part of the ration for training.",
+      "energy": 4,
+      "grooming": 4,
+      "id": "golden-retriever",
+      "lifespan": "10–12 years",
+      "name": "Golden Retriever",
+      "programmeId": "puppy-foundations",
+      "size": "Large",
+      "temperament": "Friendly, eager to please, gentle",
+      "trainability": 5,
+      "weight": "25–34 kg"
+    },
+    {
+      "barking": 2,
+      "care": "Needs substantial daily exercise and a job to do. Very food-driven: puzzle feeders and measured meals prevent obesity. Loves water and retrieving games.",
+      "energy": 5,
+      "grooming": 2,
+      "id": "labrador-retriever",
+      "lifespan": "11–13 years",
+      "name": "Labrador Retriever",
+      "programmeId": "calm-walks",
+      "size": "Large",
+      "temperament": "Outgoing, food-motivated, sturdy",
+      "trainability": 5,
+      "weight": "25–36 kg"
+    },
+    {
+      "barking": 3,
+      "care": "A working brain that needs daily training, trick work and problem-solving, not just running. Without a job they invent one — often herding, chasing or obsessing.",
+      "energy": 5,
+      "grooming": 3,
+      "id": "border-collie",
+      "lifespan": "12–15 years",
+      "name": "Border Collie",
+      "programmeId": "tricks-and-bonding",
+      "size": "Medium",
+      "temperament": "Intense, intelligent, sensitive",
+      "trainability": 5,
+      "weight": "14–20 kg"
+    },
+    {
+      "barking": 2,
+      "care": "Short, gentle exercise; avoid heat and overexertion due to the flat face. Clean skin folds regularly and keep weight lean to protect breathing and joints.",
+      "energy": 3,
+      "grooming": 2,
+      "id": "french-bulldog",
+      "lifespan": "10–12 years",
+      "name": "French Bulldog",
+      "programmeId": "puppy-foundations",
+      "size": "Small",
+      "temperament": "Affectionate, clownish, companionable",
+      "trainability": 3,
+      "weight": "8–14 kg"
+    },
+    {
+      "barking": 4,
+      "care": "A scent hound: recall training and secure fencing are essential because the nose outranks you. Daily sniff-heavy walks and food management keep them happy and trim.",
+      "energy": 4,
+      "grooming": 1,
+      "id": "beagle",
+      "lifespan": "12–15 years",
+      "name": "Beagle",
+      "programmeId": "recall-reliability",
+      "size": "Medium",
+      "temperament": "Merry, nose-driven, sociable",
+      "trainability": 3,
+      "weight": "9–11 kg"
+    }
+  ],
+  "commands": [
+    {
+      "how": "Lure a treat up and back over his head; mark and reward as his bottom lands. Add the word 'sit' once the movement is reliable, then fade the lure to a hand signal.",
+      "id": "sit",
+      "level": "Beginner",
+      "minutes": 3,
+      "name": "Sit",
+      "premium": false
+    },
+    {
+      "how": "From a sit, lure a treat from his nose down to the floor between his paws and slightly towards you. Reward the elbows-down position, then add the cue 'down'.",
+      "id": "down",
+      "level": "Beginner",
+      "minutes": 4,
+      "name": "Down",
+      "premium": false
+    },
+    {
+      "how": "Ask for a sit, show a flat palm, wait one second, reward in position. Build duration, then distance, then distractions — one at a time, always returning to reward him where he stayed.",
+      "id": "stay",
+      "level": "Beginner",
+      "minutes": 5,
+      "name": "Stay",
+      "premium": false
+    },
+    {
+      "how": "Call once in a bright voice, reward arrival with a treat party, touch the collar, then usually release him back to play so coming never ends the fun.",
+      "id": "come",
+      "level": "Beginner",
+      "minutes": 5,
+      "name": "Come",
+      "premium": false
+    },
+    {
+      "how": "Hold a treat in a closed fist; reward him from your other hand the moment he stops nudging and looks away. Progress to an open palm, then food on the floor, always paying from you.",
+      "id": "leave-it",
+      "level": "Intermediate",
+      "minutes": 5,
+      "name": "Leave It",
+      "premium": true
+    },
+    {
+      "how": "While he holds a toy, present a high-value treat at his nose and say 'drop'. Reward the release, then usually give the toy back so dropping is not losing.",
+      "id": "drop-it",
+      "level": "Intermediate",
+      "minutes": 4,
+      "name": "Drop It",
+      "premium": true
+    },
+    {
+      "how": "Reward precise position beside your leg for a few steps at a time, feeding at your seam. Build steps gradually and release to sniff between reps; heel is a short, focused behaviour, not a whole walk.",
+      "id": "heel",
+      "level": "Advanced",
+      "minutes": 8,
+      "name": "Heel",
+      "premium": true
+    }
+  ],
+  "examQuestions": [
+    {
+      "answerIndex": 1,
+      "explanation": "Skills don't automatically transfer to harder environments. Rebuild the behaviour gradually where he can succeed.",
+      "options": [
+        "Repeat his name louder until he looks",
+        "Practise name response at easier distances from distractions and reward generously",
+        "Stop using his name outdoors"
+      ],
+      "q": "Milo ignores his name at the park but responds perfectly at home. What is the best next step?"
+    },
+    {
+      "answerIndex": 1,
+      "explanation": "Wagging signals arousal, which can be friendly, frustrated or tense. The whole body gives the meaning.",
+      "options": [
+        "The dog is happy and friendly",
+        "The dog is aroused or activated — read the rest of the body",
+        "The dog wants to play"
+      ],
+      "q": "What does a wagging tail reliably tell you?"
+    },
+    {
+      "answerIndex": 1,
+      "explanation": "Puppies need 16–18 hours of sleep. Overtired puppies look 'naughty' — a nap usually fixes it.",
+      "options": [
+        "Dominance",
+        "He is overtired and needs sleep",
+        "He needs a longer walk"
+      ],
+      "q": "Your puppy suddenly starts mouthing sleeves and ignoring known cues in the evening. Most likely cause?"
+    },
+    {
+      "answerIndex": 1,
+      "explanation": "If coming always ends play, dogs learn to avoid coming. Mostly, recall should be a brief, rewarding interruption.",
+      "options": [
+        "So he doesn't get bored of treats",
+        "So recall doesn't predict the end of fun",
+        "To tire him out"
+      ],
+      "q": "When teaching recall, why release the dog back to play after most recalls?"
+    },
+    {
+      "answerIndex": 1,
+      "explanation": "Raised voices raise arousal. Teach 'quiet' by rewarding pauses in barking instead.",
+      "options": [
+        "He is being defiant",
+        "Shouting can sound like joining in and adds arousal",
+        "He cannot hear you"
+      ],
+      "q": "Milo barks at the doorbell. You shout 'quiet!' and he barks more. Why?"
+    },
+    {
+      "answerIndex": 1,
+      "explanation": "Change one variable at a time so the dog can succeed and you know what made it hard.",
+      "options": [
+        "Distance, then duration, then distractions",
+        "Duration, then distance, then distractions — one at a time",
+        "All three together"
+      ],
+      "q": "What is the correct order for building a stay?"
+    },
+    {
+      "answerIndex": 2,
+      "explanation": "Growling is a warning. Punishing it removes the warning, not the feeling. Manage first, then train gradually.",
+      "options": [
+        "Punish the growl so he learns manners",
+        "Take the chew away to show leadership",
+        "Give space, manage access, and start a trade-up/desensitisation plan"
+      ],
+      "q": "A dog freezes and growls over a chew. What should you do?"
+    },
+    {
+      "answerIndex": 1,
+      "explanation": "Socialisation is learning the world is safe and boring — calm observation beats forced greetings.",
+      "options": [
+        "Greeting twenty dogs at the dog park",
+        "Calmly watching dogs and people from a comfortable distance, rewarded for relaxing",
+        "Being passed around a group of strangers"
+      ],
+      "q": "Which is the best socialisation experience for a young puppy?"
+    },
+    {
+      "answerIndex": 1,
+      "explanation": "Pulling must never produce forward motion. Loose lead earns walking; tight lead pauses it.",
+      "options": [
+        "Yank the lead to correct him",
+        "Stop and wait for slack, then reward and walk on",
+        "Walk faster so he keeps up"
+      ],
+      "q": "On a walk, the lead goes tight. The most effective response is to:"
+    },
+    {
+      "answerIndex": 1,
+      "explanation": "Recall competes with squirrels and other dogs. Its reward needs to be in a league of its own.",
+      "options": [
+        "To save money",
+        "So the recall reward always out-pays distractions",
+        "Dogs get bored of treats otherwise"
+      ],
+      "q": "Why keep recall jackpot treats exclusive to recall?"
+    }
+  ],
+  "insights": [
+    "Milo checks in most on morning walks — schedule new skills then, when his brain is fresh.",
+    "Sessions under 6 minutes get Milo's best focus. Short and successful beats long and sloppy.",
+    "His settle on the mat improved 3 days in a row. Keep rewarding calm — it's becoming a habit.",
+    "Recall is strongest before meals. Use hunger as a training ally, not an obstacle.",
+    "Milo pulled most near the park gate this week. Practise check-ins before you reach it, not at it.",
+    "A sniff-heavy walk days correlate with calmer evenings. The nose is doing real work.",
+    "New trick learned fastest this week: paw. Milo learns physical tricks quicker than duration skills — plan accordingly."
+  ],
+  "lessons": [
+    {
+      "category": "Foundations",
+      "day": 1,
+      "id": "name-game",
+      "minutes": 5,
+      "points": 20,
+      "premium": false,
+      "programmeId": "puppy-foundations",
+      "steps": [
+        {
+          "instruction": "In a quiet room, say 'Milo' once in a bright voice. The moment he looks at you, mark with 'yes!' and give a pea-sized treat.",
+          "reps": "10 reps",
+          "tip": "Never repeat the name — one call, then wait. Repeating teaches him to ignore the first ones.",
+          "title": "Say it once"
+        },
+        {
+          "instruction": "Take two steps backwards as you call. Reward him for following and looking up at you.",
+          "reps": "8 reps",
+          "tip": "Moving away makes you more interesting than standing still.",
+          "title": "Add movement"
+        },
+        {
+          "instruction": "Repeat with a toy on the floor nearby. Reward any glance away from the toy towards you.",
+          "reps": "6 reps",
+          "tip": "If he cannot look away, the distraction is too hard — move further from it.",
+          "title": "Mild distractions"
+        }
+      ],
+      "tips": [
+        "Keep sessions under 5 minutes; end while he still wants more.",
+        "Use part of his daily food allowance as rewards."
+      ],
+      "title": "The Name Game"
+    },
+    {
+      "category": "Foundations",
+      "day": 3,
+      "id": "sit-and-settle",
+      "minutes": 6,
+      "points": 25,
+      "premium": false,
+      "programmeId": "puppy-foundations",
+      "steps": [
+        {
+          "instruction": "Hold a treat just above Milo's nose and move it slowly back over his head. As his bottom touches the floor, mark 'yes!' and reward.",
+          "reps": "8 reps",
+          "tip": "Reward in position so sitting itself feels like the win.",
+          "title": "Lure the sit"
+        },
+        {
+          "instruction": "Place a mat down. Reward any step onto it, then ask for a sit on the mat and reward generously.",
+          "reps": "6 reps",
+          "tip": "The mat becomes his 'place' — keep it in the same spot at first.",
+          "title": "Introduce the mat"
+        },
+        {
+          "instruction": "Feed a slow stream of treats while he stays sitting or lying on the mat. Release with 'free' before he gets up himself.",
+          "reps": "4 rounds of 20 seconds",
+          "tip": "Calm behaviour earns calm rewards delivered low and slowly.",
+          "title": "Build the settle"
+        }
+      ],
+      "tips": [
+        "Practise before meals when motivation is highest.",
+        "A settle mat is gold for cafes, visitors and vet waiting rooms."
+      ],
+      "title": "Sit & Settle on a Mat"
+    },
+    {
+      "category": "Care",
+      "day": 6,
+      "id": "handling-with-calm",
+      "minutes": 5,
+      "points": 25,
+      "premium": false,
+      "programmeId": "puppy-foundations",
+      "steps": [
+        {
+          "instruction": "Touch Milo's collar, mark and treat. Repeat until a collar grab predicts good things, not the end of fun.",
+          "reps": "10 reps",
+          "tip": "This one habit makes recall and lead-clipping far easier later.",
+          "title": "Collar touches"
+        },
+        {
+          "instruction": "Briefly hold a paw, treat, release. Lift an ear flap, treat, release. Keep every touch under two seconds at first.",
+          "reps": "4 reps per paw/ear",
+          "tip": "Stop and go easier if he pulls away — consent builds trust.",
+          "title": "Paws and ears"
+        },
+        {
+          "instruction": "Show the brush, treat. One gentle stroke, treat. Build to five strokes over the session.",
+          "reps": "5 strokes",
+          "tip": "Golden coats need regular brushing; starting now prevents battles later.",
+          "title": "Brush intro"
+        }
+      ],
+      "tips": [
+        "Pair handling with something he loves, like a lick mat.",
+        "Never pin or force — short and sweet wins."
+      ],
+      "title": "Handling With Calm"
+    },
+    {
+      "category": "Walks",
+      "day": 1,
+      "id": "loose-lead-basics",
+      "minutes": 7,
+      "points": 30,
+      "premium": false,
+      "programmeId": "calm-walks",
+      "steps": [
+        {
+          "instruction": "With Milo on lead indoors, reward every moment he is beside your leg with a slack lead.",
+          "reps": "2 minutes",
+          "tip": "Feed at your trouser seam so 'beside you' is the paying position.",
+          "title": "Reward the zone"
+        },
+        {
+          "instruction": "Walk slowly. The instant the lead tightens, stop and wait. When it slackens, mark, treat and walk on.",
+          "reps": "6 stops",
+          "tip": "Pulling must never work — forward motion is the reward for a loose lead.",
+          "title": "Stop when tight"
+        },
+        {
+          "instruction": "Change direction often and reward him for following the turn with a loose lead.",
+          "reps": "8 turns",
+          "tip": "Unpredictable direction keeps his attention on you, not the horizon.",
+          "title": "Turns pay"
+        }
+      ],
+      "tips": [
+        "Start indoors where there is nothing to pull towards.",
+        "A front-clip harness can help while skills build; it is a tool, not a fix."
+      ],
+      "title": "Loose-Lead Basics Indoors"
+    },
+    {
+      "category": "Walks",
+      "day": 4,
+      "id": "check-in-game",
+      "minutes": 8,
+      "points": 30,
+      "premium": false,
+      "programmeId": "calm-walks",
+      "steps": [
+        {
+          "instruction": "On a quiet street, say nothing. Every time Milo glances up at you, mark 'yes!' and treat.",
+          "reps": "10 check-ins",
+          "tip": "Voluntary check-ins are worth more than cued ones — pay them well.",
+          "title": "Catch the glance"
+        },
+        {
+          "instruction": "Occasionally say his name once; reward the look, then release him to sniff with 'go sniff'.",
+          "reps": "6 reps",
+          "tip": "Sniffing is a powerful life reward — use it.",
+          "title": "Name and reward"
+        },
+        {
+          "instruction": "Practise near (not next to) a mild distraction like a parked car or distant person.",
+          "reps": "5 reps",
+          "tip": "Work at the distance where he can still think. Closer is not better.",
+          "title": "Add distance"
+        }
+      ],
+      "tips": [
+        "Let him sniff for a third of the walk — it tires the brain.",
+        "If check-ins vanish, you are too close to the distraction."
+      ],
+      "title": "The Check-In Game"
+    },
+    {
+      "category": "Walks",
+      "day": 9,
+      "id": "passing-distractions",
+      "minutes": 10,
+      "points": 40,
+      "premium": true,
+      "programmeId": "calm-walks",
+      "steps": [
+        {
+          "instruction": "At a comfortable distance from another dog, let Milo look, then reward him for turning back to you.",
+          "reps": "6 reps",
+          "tip": "Reward the disengagement, not just the looking.",
+          "title": "Look and look away"
+        },
+        {
+          "instruction": "Walk a gentle arc around the distraction instead of head-on. Reward loose-lead walking through the arc.",
+          "reps": "4 passes",
+          "tip": "Curved approaches are polite in dog language; head-on is pressure.",
+          "title": "Arc, don't confront"
+        },
+        {
+          "instruction": "Over several walks, pass slightly closer each time he stays relaxed and responsive.",
+          "reps": "1 step closer per walk",
+          "tip": "Progress is measured in weeks, not metres per day.",
+          "title": "Shrink the gap"
+        }
+      ],
+      "tips": [
+        "Crossing the road is good training, not giving up.",
+        "End on a success, even if it means turning for home early."
+      ],
+      "title": "Passing Distractions Calmly"
+    },
+    {
+      "category": "Recall",
+      "day": 1,
+      "id": "recall-foundations",
+      "minutes": 6,
+      "points": 30,
+      "premium": true,
+      "programmeId": "recall-reliability",
+      "steps": [
+        {
+          "instruction": "Call 'Milo, come!' once in an excited voice. When he arrives, throw a treat party — several treats, one after another.",
+          "reps": "8 reps",
+          "tip": "Recall must out-pay everything else in his world.",
+          "title": "One cue, big party"
+        },
+        {
+          "instruction": "Touch his collar as you reward, then release him back to play with 'free'.",
+          "reps": "6 reps",
+          "tip": "If recall always ends the fun, he will stop coming. Mostly, it shouldn't.",
+          "title": "Collar, then release"
+        },
+        {
+          "instruction": "Hide behind a door or tree, call once, and reward the find like he won the lottery.",
+          "reps": "4 rounds",
+          "tip": "Searching for you builds the habit of keeping track of you.",
+          "title": "Hide and seek"
+        }
+      ],
+      "tips": [
+        "Never call him to something he dislikes — go and get him instead.",
+        "Never punish a slow recall; late is still coming."
+      ],
+      "title": "Recall Foundations"
+    },
+    {
+      "category": "Recall",
+      "day": 5,
+      "id": "whistle-conditioning",
+      "minutes": 5,
+      "points": 35,
+      "premium": true,
+      "programmeId": "recall-reliability",
+      "steps": [
+        {
+          "instruction": "Blow two short pips, then immediately feed something exceptional — cheese or sausage — for several seconds.",
+          "reps": "6 reps indoors",
+          "tip": "The whistle has no emotional history; keep it that way by never overusing it.",
+          "title": "Whistle means jackpot"
+        },
+        {
+          "instruction": "In the garden, pip twice and reward the sprint to you with the jackpot.",
+          "reps": "5 reps",
+          "tip": "Only whistle when you are sure he will come while building the habit.",
+          "title": "Whistle at distance"
+        },
+        {
+          "instruction": "On a long line in a quiet field, whistle once and jackpot the return, then release him again.",
+          "reps": "4 reps",
+          "tip": "A long line keeps him safe while freedom feels real.",
+          "title": "Whistle on walks"
+        }
+      ],
+      "tips": [
+        "One whistle pattern, used only for recall, forever.",
+        "Keep jackpot treats exclusively for recall."
+      ],
+      "title": "Whistle Conditioning"
+    },
+    {
+      "category": "Recall",
+      "day": 11,
+      "id": "recall-past-distractions",
+      "minutes": 10,
+      "points": 45,
+      "premium": true,
+      "programmeId": "recall-reliability",
+      "steps": [
+        {
+          "instruction": "Place a dull toy on the ground. Call Milo past it on a long line and jackpot the recall.",
+          "reps": "5 reps",
+          "tip": "Grade distractions like exam questions: easy, medium, hard.",
+          "title": "Boring distraction first"
+        },
+        {
+          "instruction": "With covered food nearby, recall him away from it. Reward from your hand, never from the floor pile.",
+          "reps": "4 reps",
+          "tip": "He learns ignoring floor food pays better than eating it.",
+          "title": "Food on the floor"
+        },
+        {
+          "instruction": "Recall away from a calm dog far away. If he cannot, increase distance and try again.",
+          "reps": "3 reps",
+          "tip": "Failure is information: the setup was too hard, not that he is stubborn.",
+          "title": "Dog at a distance"
+        }
+      ],
+      "tips": [
+        "Keep the long line on until recalls are boringly reliable.",
+        "Two failed recalls in a row means drop a level."
+      ],
+      "title": "Recall Past Distractions"
+    },
+    {
+      "category": "Tricks",
+      "day": 1,
+      "id": "paw-and-high-five",
+      "minutes": 5,
+      "points": 20,
+      "premium": true,
+      "programmeId": "tricks-and-bonding",
+      "steps": [
+        {
+          "instruction": "Hold a treat in a closed fist near Milo's paw. The moment he lifts or touches the fist with a paw, mark and reward.",
+          "reps": "8 reps",
+          "tip": "Reward any paw movement at first; precision comes later.",
+          "title": "Catch the paw lift"
+        },
+        {
+          "instruction": "Present an open palm low. Reward paw contact with your palm and add the cue 'paw'.",
+          "reps": "6 reps",
+          "tip": "Add the word only once the behaviour is predictable.",
+          "title": "Open palm"
+        },
+        {
+          "instruction": "Gradually raise your palm higher for a high-five, rewarding contact each time.",
+          "reps": "6 reps",
+          "tip": "Alternate paw and high-five so he listens, not guesses.",
+          "title": "Raise it up"
+        }
+      ],
+      "tips": [
+        "Tricks are training too — short sessions, clear rewards.",
+        "If he mouths your hand, the treat fist was too interesting; go easier."
+      ],
+      "title": "Paw & High-Five"
+    },
+    {
+      "category": "Tricks",
+      "day": 4,
+      "id": "spin-both-ways",
+      "minutes": 5,
+      "points": 25,
+      "premium": true,
+      "programmeId": "tricks-and-bonding",
+      "steps": [
+        {
+          "instruction": "Guide Milo in a full circle with a treat at his nose. Mark and reward the completed turn.",
+          "reps": "5 reps one way",
+          "tip": "Move slowly enough that he follows without jumping.",
+          "title": "Lure the circle"
+        },
+        {
+          "instruction": "Use the same hand motion with an empty hand; reward from the other hand.",
+          "reps": "5 reps",
+          "tip": "The hand signal becomes the cue.",
+          "title": "Fade the lure"
+        },
+        {
+          "instruction": "Teach the reverse spin with a different cue word, e.g. 'spin' and 'twirl'.",
+          "reps": "5 reps each way",
+          "tip": "Two directions keep his body balanced and his brain busy.",
+          "title": "The other direction"
+        }
+      ],
+      "tips": [
+        "Spin on a non-slip surface to protect young joints.",
+        "Keep circles wide and slow for a growing puppy."
+      ],
+      "title": "Spin Both Ways"
+    },
+    {
+      "category": "Care",
+      "day": 8,
+      "id": "chin-rest",
+      "minutes": 6,
+      "points": 30,
+      "premium": true,
+      "programmeId": "tricks-and-bonding",
+      "steps": [
+        {
+          "instruction": "Hold a flat palm under Milo's chin. Reward any chin contact, even a brush.",
+          "reps": "8 reps",
+          "tip": "He chooses to rest his chin — that choice is the whole point.",
+          "title": "Chin on palm"
+        },
+        {
+          "instruction": "Feed a slow treat stream while his chin stays on your palm. Release before he lifts it.",
+          "reps": "4 rounds of 10 seconds",
+          "tip": "Lifting his chin pauses everything; he learns he has a stop button.",
+          "title": "Build duration"
+        },
+        {
+          "instruction": "While he chin-rests, briefly touch an ear or look at teeth, then reward.",
+          "reps": "4 reps",
+          "tip": "This turns vet exams and grooming into cooperative care.",
+          "title": "Add gentle care"
+        }
+      ],
+      "tips": [
+        "Chin rest is the foundation of stress-free vet visits.",
+        "Always honour the stop button — trust compounds."
+      ],
+      "title": "Chin Rest for Care"
+    }
+  ],
+  "meta": {
+    "note": "Original placeholder seed content for the PawCoach offline prototype (sample dog: Milo, 5-month Golden Retriever). Pending Krish's real Woofz/GoDog content exports; no GoDog article text copied. Replace programmes, lessons, articles and breeds with exported catalogue data before release.",
+    "version": "1.0.0-prototype"
+  },
+  "programmes": [
+    {
+      "category": "Foundations",
+      "colour": "#F59E0B",
+      "days": 21,
+      "description": "The first three weeks done right: name response, sit, settle, handling and house rules, in short daily sessions built for a young puppy's attention span.",
+      "id": "puppy-foundations",
+      "lessonIds": [
+        "name-game",
+        "sit-and-settle",
+        "handling-with-calm"
+      ],
+      "level": "Beginner",
+      "outcomes": [
+        "Responds to name first time indoors",
+        "Sits and settles on a mat",
+        "Accepts gentle handling of paws, ears and collar",
+        "Understands a simple toilet routine"
+      ],
+      "premium": false,
+      "title": "Puppy Foundations"
+    },
+    {
+      "category": "Walks",
+      "colour": "#10B981",
+      "days": 14,
+      "description": "Turn pulling and zig-zagging into a relaxed loose-lead walk, starting in the hallway and building up to real streets with real distractions.",
+      "id": "calm-walks",
+      "lessonIds": [
+        "loose-lead-basics",
+        "check-in-game",
+        "passing-distractions"
+      ],
+      "level": "Intermediate",
+      "outcomes": [
+        "Walks on a loose lead for 10 minutes",
+        "Checks in with you without being asked",
+        "Passes people and dogs calmly at a distance"
+      ],
+      "premium": false,
+      "title": "Calm Walks"
+    },
+    {
+      "category": "Recall",
+      "colour": "#3B82F6",
+      "days": 14,
+      "description": "Build a recall that works when it matters: high-value rewards, whistle conditioning, and carefully staged distractions so 'come' always pays.",
+      "id": "recall-reliability",
+      "lessonIds": [
+        "recall-foundations",
+        "whistle-conditioning",
+        "recall-past-distractions"
+      ],
+      "level": "Intermediate",
+      "outcomes": [
+        "Comes when called indoors and in the garden",
+        "Responds to a whistle at distance",
+        "Recalls away from mild distractions"
+      ],
+      "premium": true,
+      "title": "Recall Reliability"
+    },
+    {
+      "category": "Tricks",
+      "colour": "#8B5CF6",
+      "days": 10,
+      "description": "Ten days of fun, low-pressure tricks that build confidence, body awareness and your bond — perfect rainy-day training.",
+      "id": "tricks-and-bonding",
+      "lessonIds": [
+        "paw-and-high-five",
+        "spin-both-ways",
+        "chin-rest"
+      ],
+      "level": "All levels",
+      "outcomes": [
+        "Offers a paw and a high-five",
+        "Spins both ways on cue",
+        "Holds a chin rest for grooming and vet visits"
+      ],
+      "premium": true,
+      "title": "Tricks & Bonding"
+    }
+  ],
+  "puppySchedule": [
+    {
+      "ageBand": "8–12 weeks",
+      "items": [
+        "Name game and handling games daily",
+        "Toilet trips hourly and after every nap/meal/play",
+        "Short, positive exposure to household sounds and surfaces",
+        "Sleep 18–20 hours; pen naps after every activity"
+      ]
+    },
+    {
+      "ageBand": "3–4 months",
+      "items": [
+        "Sit, down and mat settle foundations",
+        "Loose-lead practice indoors and in the garden",
+        "Calm observation of people/dogs from a distance",
+        "Alone-time built up in seconds, then minutes"
+      ]
+    },
+    {
+      "ageBand": "5–6 months",
+      "items": [
+        "Recall with long line in quiet fields",
+        "Passing distractions with arcs and check-ins",
+        "Teething support: frozen chews, trade-up game",
+        "Cooperative care: chin rest, paw handling, brushing"
+      ]
+    },
+    {
+      "ageBand": "7–12 months",
+      "items": [
+        "Adolescence: expect selective hearing, keep sessions fun",
+        "Proof known cues in gradually harder places",
+        "Trick training for brain work and bonding",
+        "Transition to adult exercise and feeding routine"
+      ]
+    }
+  ],
+  "remindersSeed": [
+    {
+      "dueInDays": 14,
+      "title": "Booster vaccination check",
+      "type": "vet"
+    },
+    {
+      "dueInDays": 2,
+      "title": "Brush Milo's coat + check ears",
+      "type": "grooming"
+    },
+    {
+      "dueInDays": 1,
+      "title": "Practise recall in the garden",
+      "type": "training"
+    },
+    {
+      "dueInDays": 21,
+      "title": "Flea & worm treatment",
+      "type": "health"
+    },
+    {
+      "dueInDays": 7,
+      "title": "Nail trim check",
+      "type": "care"
+    }
+  ],
+  "solvers": [
+    {
+      "assessment": [
+        {
+          "options": [
+            "At sounds outside (doorbell, passers-by)",
+            "When left alone",
+            "At other dogs on walks",
+            "When he wants attention or play"
+          ],
+          "q": "When does Milo bark most?"
+        },
+        {
+          "options": [
+            "Loose and wiggly, tail sweeping",
+            "Stiff, leaning forward, hard stare",
+            "Ears back, tail low, pacing",
+            "Bouncing, play-bowing between barks"
+          ],
+          "q": "What does his body look like while barking?"
+        },
+        {
+          "options": [
+            "Within a minute",
+            "A few minutes of grumbling",
+            "He stays wound up for a long time",
+            "He only stops if I intervene"
+          ],
+          "q": "How quickly does he settle afterwards?"
+        },
+        {
+          "options": [
+            "I talk to him or tell him to be quiet",
+            "He gets let in/out or given what he wants",
+            "The trigger goes away",
+            "Nothing — he barks at seemingly nothing"
+          ],
+          "q": "What usually happens right after he barks?"
+        }
+      ],
+      "id": "barking",
+      "premium": false,
+      "protocol": [
+        {
+          "day": 1,
+          "task": "Log every barking episode: time, trigger, duration. Most 'random' barking has a pattern — today is about finding Milo's. Reward any quiet moment near a usual trigger.",
+          "title": "Track the triggers"
+        },
+        {
+          "day": 2,
+          "task": "When he barks twice, say 'quiet' once, wait for a 2-second pause, mark and treat. Repeat 5 times. You are rewarding silence, not punishing noise.",
+          "title": "Teach 'quiet' as a skill"
+        },
+        {
+          "day": 3,
+          "task": "Block the view that sets him off (frosted film, closed blinds, moved furniture). Management prevents rehearsal while training builds the new habit.",
+          "title": "Manage the environment"
+        },
+        {
+          "day": 4,
+          "task": "Play the trigger sound (e.g. doorbell) quietly from your phone. Treat for calm. Raise volume gradually over 10 short reps, staying under his barking threshold.",
+          "title": "Desensitise the top trigger"
+        },
+        {
+          "day": 5,
+          "task": "Let him alert-bark twice at real events, thank him, cue 'quiet', reward. Alerting is fine; endless barking is what we are reshaping.",
+          "title": "Give barking a job description"
+        },
+        {
+          "day": 6,
+          "task": "Add a 10-minute sniff walk and a puzzle feeder. Under-stimulated puppies bark more; a worked brain settles faster.",
+          "title": "Tire the brain, not just the body"
+        },
+        {
+          "day": 7,
+          "task": "Compare today's log with Day 1. Keep the two changes that helped most and repeat the desensitisation at the next volume step.",
+          "title": "Review and set the routine"
+        }
+      ],
+      "safety": "Never use shock, spray or ultrasonic collars — they suppress the warning without fixing the feeling and can create fear or aggression. If barking is new, sudden or paired with appetite/behaviour changes, see a vet to rule out pain.",
+      "title": "Excessive Barking"
+    },
+    {
+      "assessment": [
+        {
+          "options": [
+            "Leaving the house",
+            "Towards other dogs",
+            "Towards smells",
+            "Everywhere, the whole walk"
+          ],
+          "q": "Where does pulling happen most?"
+        },
+        {
+          "options": [
+            "Flat collar",
+            "Back-clip harness",
+            "Front-clip harness",
+            "Head collar"
+          ],
+          "q": "What is he wearing?"
+        }
+      ],
+      "id": "pulling-on-lead",
+      "premium": false,
+      "protocol": [
+        {
+          "day": 1,
+          "task": "Practise the Calm Walks Day 1 lesson indoors: reward the zone beside your leg, stop when the lead tightens.",
+          "title": "Indoor loose-lead"
+        },
+        {
+          "day": 2,
+          "task": "Walk the driveway or garden path with frequent turns. Reward check-ins generously.",
+          "title": "Driveway drills"
+        },
+        {
+          "day": 3,
+          "task": "Ten minutes on your quietest street. Stop-and-wait every time the lead tightens; sniff breaks as rewards.",
+          "title": "Quiet street"
+        },
+        {
+          "day": 5,
+          "task": "Walk past parked cars and distant people, rewarding loose lead and check-ins. Cross the road if he fixates.",
+          "title": "Add mild distractions"
+        },
+        {
+          "day": 7,
+          "task": "Walk a familiar route keeping the same rules. Note where pulling returns — those spots need more distance work.",
+          "title": "Normal route, new rules"
+        }
+      ],
+      "safety": "Avoid choke, prong and slip leads; they risk neck injury and add stress. If pulling is frantic or paired with lunging and barking, work on distance from triggers first and consider a qualified trainer.",
+      "title": "Pulling on the Lead"
+    },
+    {
+      "assessment": [
+        {
+          "options": [
+            "Me when I come home",
+            "Visitors at the door",
+            "Strangers on walks",
+            "Everyone, always"
+          ],
+          "q": "Who does he jump on?"
+        },
+        {
+          "options": [
+            "He gets fussed or talked to",
+            "He gets pushed down",
+            "People turn away",
+            "He gets what he wanted (attention/toy)"
+          ],
+          "q": "What happens when he jumps?"
+        }
+      ],
+      "id": "jumping-up",
+      "premium": false,
+      "protocol": [
+        {
+          "day": 1,
+          "task": "Reward only when all four paws are on the floor. The moment paws lift, attention and treats pause; when they land, reward.",
+          "title": "Four paws pay"
+        },
+        {
+          "day": 2,
+          "task": "Practise calm greetings with a household member: sit to say hello, treat for keeping paws down.",
+          "title": "Greeting rehearsals"
+        },
+        {
+          "day": 3,
+          "task": "Lead on before opening the door. Reward settling on his mat while a visitor enters; greet only once calm.",
+          "title": "Door routine"
+        },
+        {
+          "day": 5,
+          "task": "Ask passers-by not to fuss him unless he is sitting. Reward sits and calm standing near people.",
+          "title": "Strangers on walks"
+        }
+      ],
+      "safety": "Never knee, push or shout — to a puppy that is still attention and can escalate excitement or fear. Manage with a lead or baby gate around children and elderly visitors until the habit is solid.",
+      "title": "Jumping Up at People"
+    },
+    {
+      "assessment": [
+        {
+          "options": [
+            "Furniture and skirting",
+            "Shoes and clothes",
+            "Walls and doors",
+            "Anything left within reach"
+          ],
+          "q": "What does he chew?"
+        },
+        {
+          "options": [
+            "When left alone",
+            "In the evening, wound up",
+            "During the day while I work",
+            "Mostly teething-age mouthing"
+          ],
+          "q": "When does it happen?"
+        }
+      ],
+      "id": "chewing",
+      "premium": true,
+      "protocol": [
+        {
+          "day": 1,
+          "task": "Remove tempting items, add legal chews in every room. Reward him for choosing his own chews.",
+          "title": "Puppy-proof and provide"
+        },
+        {
+          "day": 2,
+          "task": "If he grabs something forbidden, trade calmly for a treat or toy. Chasing turns theft into a game.",
+          "title": "Trade, don't chase"
+        },
+        {
+          "day": 3,
+          "task": "Offer frozen stuffed toys and chilled chews for sore teething gums; rotate chew textures.",
+          "title": "Frozen relief"
+        },
+        {
+          "day": 5,
+          "task": "Leave him with a long-lasting chew in a safe pen area after exercise, building alone time gradually.",
+          "title": "Alone-time setup"
+        }
+      ],
+      "safety": "Remove small, sharp or swallowable items and electrical cables. Avoid cooked bones and very hard chews that can crack teeth. Persistent chewing with drooling or pawing at the mouth needs a vet check.",
+      "title": "Destructive Chewing"
+    },
+    {
+      "assessment": [
+        {
+          "options": [
+            "Overnight",
+            "When left alone",
+            "Right after coming back inside",
+            "Excited greetings"
+          ],
+          "q": "When do accidents happen?"
+        },
+        {
+          "options": [
+            "Every hour or two",
+            "A few times a day",
+            "Only on walks",
+            "Whenever he asks"
+          ],
+          "q": "How often does he get toilet trips?"
+        }
+      ],
+      "id": "house-soiling",
+      "premium": false,
+      "protocol": [
+        {
+          "day": 1,
+          "task": "Toilet trips on waking, after meals, after play and hourly. Reward outside toileting within 3 seconds, every time.",
+          "title": "Reset the routine"
+        },
+        {
+          "day": 2,
+          "task": "Indoors he is either watched, on a lead, or in his pen/crate. Prevention beats cleaning.",
+          "title": "Supervise or confine"
+        },
+        {
+          "day": 3,
+          "task": "Clean accident spots with enzymatic cleaner so scent markers do not invite repeats.",
+          "title": "Clean properly"
+        },
+        {
+          "day": 5,
+          "task": "Add 15 minutes between trips as he succeeds. Log times to spot his natural rhythm.",
+          "title": "Stretch the gaps"
+        }
+      ],
+      "safety": "Never punish accidents after the fact — he cannot connect it and may learn to hide toileting. Sudden changes, straining or blood in urine need a vet promptly.",
+      "title": "House Soiling"
+    },
+    {
+      "assessment": [
+        {
+          "options": [
+            "Barks or howls",
+            "Chews doors/windows",
+            "Toilets indoors",
+            "Paces, drools, won't eat"
+          ],
+          "q": "What does he do when left?"
+        },
+        {
+          "options": [
+            "Not even a minute",
+            "A few minutes",
+            "Around 30 minutes",
+            "An hour or more"
+          ],
+          "q": "How long can he cope now?"
+        }
+      ],
+      "id": "separation-anxiety",
+      "premium": true,
+      "protocol": [
+        {
+          "day": 1,
+          "task": "Pick up keys, put on shoes, then sit back down. Repeat until these cues mean nothing.",
+          "title": "Decouple departure cues"
+        },
+        {
+          "day": 2,
+          "task": "Step out and return before he worries — even 5 seconds counts. Build duration only on success.",
+          "title": "Seconds, not minutes"
+        },
+        {
+          "day": 3,
+          "task": "Keep arrivals and departures low-key. Calm hellos teach that alone time is no big deal.",
+          "title": "Boring returns"
+        },
+        {
+          "day": 5,
+          "task": "Exercise, toilet, then settle in his pen with a chew. Practise this ritual while you are home first.",
+          "title": "Safe-space routine"
+        },
+        {
+          "day": 7,
+          "task": "Add small increments to alone time, varying durations so he never predicts a long one.",
+          "title": "Stretch gently"
+        }
+      ],
+      "safety": "True separation anxiety is panic, not naughtiness — never punish it or 'let him cry it out'. If he injures himself, drools heavily or cannot settle at all, involve your vet and a qualified behaviourist; medication can help alongside training.",
+      "title": "Separation Anxiety"
+    },
+    {
+      "assessment": [
+        {
+          "options": [
+            "Food bowl",
+            "High-value chews",
+            "Toys",
+            "Stolen items / resting places"
+          ],
+          "q": "What does he guard?"
+        },
+        {
+          "options": [
+            "Freezes and stares",
+            "Growls",
+            "Snaps or lunges",
+            "Runs away with the item"
+          ],
+          "q": "What does guarding look like?"
+        }
+      ],
+      "id": "resource-guarding",
+      "premium": true,
+      "protocol": [
+        {
+          "day": 1,
+          "task": "Feed undisturbed, remove guarded items from circulation, and never take things by force. Safety before training.",
+          "title": "Management first"
+        },
+        {
+          "day": 2,
+          "task": "Walk past at a distance where he stays relaxed and toss something better than what he has. Leave. Repeat.",
+          "title": "Approach = bonus"
+        },
+        {
+          "day": 3,
+          "task": "Offer a high-value trade for a low-value item, then give the item back. Dropping things must pay.",
+          "title": "Trade-up game"
+        },
+        {
+          "day": 5,
+          "task": "Gradually approach closer over sessions, always adding value, never reaching for the guarded item.",
+          "title": "Shrink the distance"
+        }
+      ],
+      "safety": "Growling is communication — never punish it, or you remove the warning. Keep children away from a guarding dog, and get a qualified behaviourist involved if there is snapping, biting, or guarding of people/places.",
+      "title": "Resource Guarding"
+    }
+  ]
+}

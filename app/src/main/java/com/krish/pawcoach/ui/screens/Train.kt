@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,12 +50,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.Article
 import com.krish.pawcoach.data.Breed
 import com.krish.pawcoach.data.CommandItem
 import com.krish.pawcoach.data.Programme
 import com.krish.pawcoach.data.Solver
+import com.krish.pawcoach.platform.FeatureFlags
+import com.krish.pawcoach.platform.PackManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.DogAvatar
 import com.krish.pawcoach.ui.art.DogIllustration
@@ -463,6 +471,7 @@ fun ProgrammeDetailScreen(
     back: () -> Unit
 ) {
     val ui by vm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var lockedMessage by remember { mutableStateOf<String?>(null) }
 
@@ -501,6 +510,25 @@ fun ProgrammeDetailScreen(
     val programmeLocked = programme.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
     val tint = parseColour(programme.colour, MaterialTheme.colorScheme.primary)
     val isFavourite = programme.id in progress.favourites
+    val packId = remember(programme.id) { PackManager.packIdForProgramme(programme.id) }
+    val packEntry = remember(packId) { packId?.let { PackManager.loadManifest(context).byId(it) } }
+    val packWorks by remember(context, packId) {
+        WorkManager.getInstance(context.applicationContext)
+            .getWorkInfosByTagFlow(packId?.let { "pack-$it" } ?: "pack-none")
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val finishedWorkCount = packWorks.count { it.state.isFinished }
+    var packInstalled by remember(packId) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(packId, finishedWorkCount) {
+        if (packId != null) {
+            packInstalled = withContext(Dispatchers.IO) { PackManager.isInstalled(context, packId) }
+        }
+    }
+    val activePackWork = packWorks.firstOrNull {
+        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+    }
+    val failedPackWork = if (!packInstalled && activePackWork == null) {
+        packWorks.lastOrNull { it.state == WorkInfo.State.FAILED }
+    } else null
 
     Column(
         modifier = Modifier
@@ -586,6 +614,75 @@ fun ProgrammeDetailScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (packEntry != null && !packEntry.isPlaceholder) {
+                item(key = "media-pack") {
+                    val sizeMb = (packEntry.estSizeMb ?: 0.0).roundToInt().coerceAtLeast(1)
+                    val pct = activePackWork?.progress?.getInt(PackManager.KEY_PROGRESS, -1) ?: -1
+                    val stage = activePackWork?.progress?.getString(PackManager.KEY_STAGE).orEmpty()
+                    PawCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PawIcon(
+                                if (packInstalled) PawIconName.Check else PawIconName.Download,
+                                modifier = Modifier.size(26.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.size(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when {
+                                        packInstalled -> "HD videos & step photos ready offline"
+                                        activePackWork != null && stage == "verifying" -> "Verifying download…"
+                                        activePackWork != null && stage == "installing" -> "Installing media pack…"
+                                        activePackWork != null -> "Downloading videos (${if (pct in 0..100) "$pct%" else "starting…"})"
+                                        else -> "Offline HD videos & step photos ($sizeMb MB)"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = when {
+                                        packInstalled -> "${packEntry.itemCount} stored on this phone."
+                                        failedPackWork != null -> failedPackWork.outputData.getString(PackManager.KEY_ERROR)
+                                            ?: "Download failed — tap to retry."
+                                        else -> "Download once from Cloudflare CDN — plays offline anytime."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (activePackWork != null) {
+                            Spacer(Modifier.height(12.dp))
+                            PawProgressBar(
+                                progress = if (pct in 0..100) pct / 100f else 0.05f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            com.krish.pawcoach.ui.components.SecondaryButton(
+                                text = "Cancel download",
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                PackManager.cancel(context, packEntry.id)
+                            }
+                        } else if (!packInstalled) {
+                            Spacer(Modifier.height(12.dp))
+                            PrimaryButton(
+                                text = if (failedPackWork != null) "Retry download ($sizeMb MB)" else "Download videos ($sizeMb MB)",
+                                modifier = Modifier.fillMaxWidth(),
+                                icon = PawIconName.Download
+                            ) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (FeatureFlags.isCdnConfigured(context)) {
+                                    PackManager.enqueuePack(context, packEntry)
+                                } else {
+                                    nav(Route.PackManager)
+                                }
                             }
                         }
                     }

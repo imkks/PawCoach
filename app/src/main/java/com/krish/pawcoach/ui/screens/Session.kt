@@ -231,7 +231,14 @@ fun SessionScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
-                    SecondaryButton(text = "Watch lesson video", modifier = Modifier.fillMaxWidth()) { nav(Route.LessonVideo(lesson.id)) }
+                    val sessionCtx = LocalContext.current
+                    val hasLocalVideo = remember(lesson.id) {
+                        MediaEngine.resolveLessonVideo(sessionCtx, lesson.id) != null
+                    }
+                    SecondaryButton(
+                        text = if (hasLocalVideo) "Watch HD lesson video" else "Watch lesson video",
+                        modifier = Modifier.fillMaxWidth()
+                    ) { nav(Route.LessonVideo(lesson.id)) }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = if (pagerState.currentPage < steps.size) {

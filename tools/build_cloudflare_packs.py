@@ -435,7 +435,7 @@ def main():
     ap.add_argument("--data", default=DEFAULT_GODOG_ROOT)
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--manifest", default=DEFAULT_MANIFEST)
-    ap.add_argument("--cdn-base", default="https://cdn.pawcoach.example.com/packs/")
+    ap.add_argument("--cdn-base", default="https://pub-9795bd2cdfde40f59e838bdbbfb4f603.r2.dev/packs/")
     ap.add_argument("--include-ru", action="store_true", help="Also package Russian video packs (~151 MB)")
     args = ap.parse_args()
 

@@ -65,13 +65,16 @@ fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
     val activeWorkByPack = remember(workInfos, registry) {
         val map = mutableMapOf<String, WorkInfo>()
         registry.entries.forEach { e ->
-            // Match work by unique pack tag or output/progress data.
-            val match = workInfos.firstOrNull { wi ->
+            val matches = workInfos.filter { wi ->
                 wi.tags.contains("pack-${e.id}") ||
                     wi.outputData.getString(PackManager.KEY_PACK_ID) == e.id ||
                     wi.progress.getString(PackManager.KEY_PACK_ID) == e.id
             }
-            if (match != null) map[e.id] = match
+            // Prefer an active (RUNNING/ENQUEUED) work item, otherwise the latest non-cancelled one.
+            val best = matches.firstOrNull {
+                it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+            } ?: matches.lastOrNull { it.state != WorkInfo.State.CANCELLED }
+            if (best != null) map[e.id] = best
         }
         map
     }
@@ -80,12 +83,13 @@ fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
             val inst = installed[e.id]
             val wi = activeWorkByPack[e.id]
             val isRunning = wi?.state == WorkInfo.State.RUNNING || wi?.state == WorkInfo.State.ENQUEUED
-            val isFailed = wi?.state == WorkInfo.State.FAILED
+            val isFailed = inst == null && wi?.state == WorkInfo.State.FAILED
             val progressPct = wi?.progress?.getInt(PackManager.KEY_PROGRESS, -1) ?: -1
+            val stage = wi?.progress?.getString(PackManager.KEY_STAGE).orEmpty()
             val subtitle = when {
                 e.isBundled -> e.itemCount.ifBlank { "Bundled in app" }
-                !e.isPlaceholder -> "${e.itemCount.ifBlank { e.contentType }} • Cloudflare R2 pack"
-                else -> "${e.contentType} • Planned pack (awaiting media)"
+                !e.isPlaceholder -> "${e.itemCount.ifBlank { e.contentType }} • Cloudflare R2"
+                else -> "${e.contentType} • Planned pack"
             }
             PackUi(
                 id = e.id,
@@ -102,7 +106,9 @@ fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
                 progress = if (progressPct in 0..100) progressPct / 100f else 0f,
                 version = e.version,
                 premium = e.isPremium,
-                error = if (isFailed) wi?.outputData?.getString(PackManager.KEY_ERROR) ?: "Download failed" else null
+                error = if (isFailed) wi?.outputData?.getString(PackManager.KEY_ERROR) ?: "Download failed" else null,
+                readyOnCdn = !e.isPlaceholder,
+                stage = stage
             )
         }
     }
@@ -110,16 +116,9 @@ fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
         packs = packs,
         onDownload = { pack ->
             val entry = registry.byId(pack.id)
-            val cdnBase = FeatureFlags.cdnBaseUrl(context)
             if (FeatureFlags.isCdnConfigured(context) && entry != null && !entry.isPlaceholder) {
-                PackManager.enqueueDownload(
-                    context = context,
-                    packId = entry.id,
-                    expectedSha256 = entry.sha256,
-                    title = entry.name,
-                    url = entry.downloadUrl(cdnBase)
-                )
-                Toast.makeText(context, "Downloading ${entry.name} from Cloudflare CDN…", Toast.LENGTH_SHORT).show()
+                PackManager.enqueuePack(context, entry)
+                Toast.makeText(context, "Downloading ${entry.name} from Cloudflare R2…", Toast.LENGTH_SHORT).show()
             } else if (!FeatureFlags.isCdnConfigured(context)) {
                 scope.launch {
                     withContext(Dispatchers.IO) { runCatching { PackManager.installPlaceholderPack(context, pack.id) } }
@@ -129,6 +128,10 @@ fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
             } else {
                 Toast.makeText(context, "This pack is planned and not uploaded to CDN yet", Toast.LENGTH_LONG).show()
             }
+        },
+        onCancel = { pack ->
+            PackManager.cancel(context, pack.id)
+            Toast.makeText(context, "Cancelled ${pack.title}", Toast.LENGTH_SHORT).show()
         },
         onDelete = { pack ->
             scope.launch { withContext(Dispatchers.IO) { PackManager.deletePack(context, pack.id) }; refresh++ }
@@ -331,10 +334,26 @@ fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, b
     val ui by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lesson = ui.content.lesson(lessonId)
-    val videoFile = remember(lessonId) { MediaEngine.resolveLessonVideo(context, lessonId) }
     val matchingPackId = remember(lesson?.programmeId) {
         lesson?.programmeId?.let { PackManager.packIdForProgramme(it) }
     }
+    val packEntry = remember(matchingPackId) {
+        matchingPackId?.let { PackManager.loadManifest(context).byId(it) }
+    }
+    val workInfos by remember(context, matchingPackId) {
+        WorkManager.getInstance(context.applicationContext)
+            .getWorkInfosByTagFlow(matchingPackId?.let { "pack-$it" } ?: "pack-download")
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val finishedCount = workInfos.count { it.state.isFinished }
+    var videoFile by remember(lessonId) { mutableStateOf(MediaEngine.resolveLessonVideo(context, lessonId)) }
+    LaunchedEffect(lessonId, finishedCount) {
+        videoFile = withContext(Dispatchers.IO) { MediaEngine.resolveLessonVideo(context, lessonId) }
+    }
+    val activeWork = workInfos.firstOrNull {
+        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+    }
+    val downloadProgress = activeWork?.progress?.getInt(PackManager.KEY_PROGRESS, -1) ?: -1
+
     LessonVideoPlayer(
         title = lesson?.title ?: "Lesson video",
         videoUri = videoFile?.let { android.net.Uri.fromFile(it).toString() },
@@ -344,20 +363,21 @@ fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, b
         onBack = back,
         onComplete = { vm.completeLesson(lessonId, "just right"); back() },
         onDownloadPack = {
-            if (matchingPackId != null && FeatureFlags.isCdnConfigured(context)) {
-                val entry = PackManager.loadManifest(context).byId(matchingPackId)
-                if (entry != null && !entry.isPlaceholder) {
-                    PackManager.enqueueDownload(
-                        context = context,
-                        packId = entry.id,
-                        expectedSha256 = entry.sha256,
-                        title = entry.name,
-                        url = entry.downloadUrl(FeatureFlags.cdnBaseUrl(context))
-                    )
-                    Toast.makeText(context, "Downloading ${entry.name}…", Toast.LENGTH_SHORT).show()
+            if (packEntry != null && !packEntry.isPlaceholder && FeatureFlags.isCdnConfigured(context)) {
+                if (activeWork == null) {
+                    PackManager.enqueuePack(context, packEntry)
+                    Toast.makeText(
+                        context,
+                        "Downloading ${packEntry.name} (${packEntry.estSizeMb?.roundToInt() ?: 0} MB)… video will appear automatically when ready",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    val pctText = if (downloadProgress in 0..100) "$downloadProgress%" else "in progress"
+                    Toast.makeText(context, "Download already $pctText…", Toast.LENGTH_SHORT).show()
                 }
+            } else {
+                nav(Route.PackManager)
             }
-            nav(Route.PackManager)
         },
         onPip = { }
     )

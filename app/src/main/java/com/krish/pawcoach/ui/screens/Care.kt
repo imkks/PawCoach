@@ -49,12 +49,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.Logic
 import com.krish.pawcoach.data.Reminder
 import com.krish.pawcoach.data.WeightEntry
+import com.krish.pawcoach.platform.FeatureFlags
+import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.platform.cancelReminder
 import com.krish.pawcoach.platform.scheduleReminder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
@@ -471,6 +477,21 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
 
         // ---- care reading --------------------------------------------------------------
         item {
+            val healthPackId = "health-media.all"
+            val healthPackEntry = remember(context) { PackManager.loadManifest(context).byId(healthPackId) }
+            val healthWorks by remember(context) {
+                WorkManager.getInstance(context.applicationContext)
+                    .getWorkInfosByTagFlow("pack-$healthPackId")
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val healthFinished = healthWorks.count { it.state.isFinished }
+            var healthPackInstalled by remember { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(healthFinished) {
+                healthPackInstalled = withContext(Dispatchers.IO) { PackManager.isInstalled(context, healthPackId) }
+            }
+            val healthDownloading = healthWorks.any {
+                it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+            }
+
             var healthTopic by remember { mutableStateOf("All") }
             val careArticles = ui.content.articles.filter { article ->
                 val cat = article.category.lowercase()
@@ -483,6 +504,45 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
             Column {
                 SectionTitle(title = "Health & care guides")
+                if (healthPackEntry != null && !healthPackEntry.isPlaceholder && !healthPackInstalled) {
+                    Spacer(Modifier.height(8.dp))
+                    PawCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PawIcon(
+                                name = PawIconName.Download,
+                                modifier = Modifier.size(22.dp),
+                                tint = Teal
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (healthDownloading) "Downloading health illustrations…" else "Health guide illustrations (0.5 MB)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "One-time WebP pack from Cloudflare CDN for all 20 health guides.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (!healthDownloading) {
+                                Spacer(Modifier.width(8.dp))
+                                ChipPill(
+                                    text = "Download",
+                                    selected = true,
+                                    onClick = {
+                                        if (FeatureFlags.isCdnConfigured(context)) {
+                                            PackManager.enqueuePack(context, healthPackEntry)
+                                        } else {
+                                            nav(Route.PackManager)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

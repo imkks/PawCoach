@@ -1,7 +1,7 @@
 {
  "manifestVersion": 1,
  "contentVersion": "2.1.0-godog1",
- "cdnBaseUrl": "https://cdn.pawcoach.example.com/packs/",
+ "cdnBaseUrl": "https://pub-9795bd2cdfde40f59e838bdbbfb4f603.r2.dev/packs/",
  "packs": [
   {
    "id": "core",

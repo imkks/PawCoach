@@ -81,7 +81,7 @@ Converted from the extracted Woofz snapshot + GoDog articles by
 
 1. Drop export files per SERVER-EXPORT-REQUEST.md; re-run `tools/convert_content.py` (or point it at export) → new core-pack.json.
 2. Run `python3 tools/enrich_from_godog.py` + `python3 tools/build_cloudflare_packs.py` to build versioned packs + SHA-256 checksums into `cloudflare-packs/packs/` and `assets/packs-manifest.json`.
-3. **(Final step — deferred to last)** Upload `cloudflare-packs/packs/` (10 packs, 143.4 MB) to Cloudflare R2 per `cloudflare-packs/UPLOAD-CLOUDFLARE-R2.md` and set `FeatureFlags.CDN_BASE_URL` (one line) or enter it in Settings.
+3. **Done:** Uploaded `cloudflare-packs/packs/` (10 packs + manifest, 143.5 MB) to Cloudflare R2 bucket `pawcoach-media` and wired `FeatureFlags.CDN_BASE_URL = "https://pub-9795bd2cdfde40f59e838bdbbfb4f603.r2.dev/packs/"`.
 4. Designate free programme(s), set prices, flip `PAYWALL_ENABLED=true`.
 5. Rebuild, verify pack download→verify→offline playback on device, ship.
 

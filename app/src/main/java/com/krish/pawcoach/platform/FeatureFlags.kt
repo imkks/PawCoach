@@ -44,7 +44,7 @@ object FeatureFlags {
      * You can also override this at runtime in Settings -> Content packs
      * to test a live Cloudflare R2 URL without rebuilding the APK.
      */
-    const val CDN_BASE_URL: String = "https://cdn.pawcoach.example.com/packs/"
+    const val CDN_BASE_URL: String = "https://pub-9795bd2cdfde40f59e838bdbbfb4f603.r2.dev/packs/"
 
     /** Content-pack format/content version this build expects. Bump per drop. */
     const val CONTENT_VERSION: String = "2.1.0-godog1"

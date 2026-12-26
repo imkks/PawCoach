@@ -113,7 +113,9 @@ data class PackUi(
     val progress: Float = 0f,
     val version: String = "",
     val premium: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val readyOnCdn: Boolean = true,
+    val stage: String = ""
 )
 
 data class SearchItemUi(
@@ -383,57 +385,36 @@ private fun fmtMb(mb: Int): String =
 fun PackManagerScreen(
     packs: List<PackUi> = v2PlaceholderPacks(),
     onDownload: (PackUi) -> Unit = {},
+    onCancel: (PackUi) -> Unit = {},
     onDelete: (PackUi) -> Unit = {},
     onImport: () -> Unit = {},
     storageUsedMb: Int = 200,
     onBack: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    // Local overrides so download/delete feel real before the engine lands.
-    // TODO(Lane A/B): replace simulation with real pack-engine progress.
-    val overrides = remember { mutableStateMapOf<String, PackUi>() }
-    var filter by remember { mutableStateOf("All") }
+    val hasReadyPacks = remember(packs) { packs.any { it.readyOnCdn && it.state != PackState.Bundled } }
+    var filter by remember { mutableStateOf(if (hasReadyPacks) "Ready" else "All") }
     var pendingDelete by remember { mutableStateOf<PackUi?>(null) }
-    var importNote by remember { mutableStateOf<String?>(null) }
 
-    fun effective(pack: PackUi): PackUi = overrides[pack.id] ?: pack
-    val all = packs.map(::effective)
-    val downloading = all.filter { it.state == PackState.Downloading }
-
-    LaunchedEffect(downloading.map { it.id }) {
-        while (true) {
-            val active = overrides.values.filter { it.state == PackState.Downloading }
-            if (active.isEmpty()) break
-            delay(140)
-            active.forEach { pack ->
-                val next = (pack.progress + 0.045f).coerceAtMost(1f)
-                overrides[pack.id] = if (next >= 1f) {
-                    pack.copy(state = PackState.Installed, progress = 1f)
-                } else {
-                    pack.copy(progress = next)
-                }
-            }
-        }
-    }
-
-    val installedCount = all.count {
+    val installedCount = packs.count {
         it.state == PackState.Installed || it.state == PackState.Bundled ||
             it.state == PackState.UpdateAvailable
     }
-    val filters = listOf("All", "Installed", "Available", "Updates")
-    val visible = all.filter { pack ->
+    val readyCount = packs.count { it.readyOnCdn || it.state == PackState.Bundled }
+    val filters = listOf("Ready", "Installed", "Available", "All")
+    val visible = packs.filter { pack ->
         when (filter) {
+            "Ready" -> pack.readyOnCdn || pack.state == PackState.Bundled || pack.state == PackState.Installed
             "Installed" -> pack.state == PackState.Installed ||
                 pack.state == PackState.Bundled || pack.state == PackState.Downloading
-            "Available" -> pack.state == PackState.NotDownloaded || pack.state == PackState.Error
-            "Updates" -> pack.state == PackState.UpdateAvailable
+            "Available" -> pack.readyOnCdn && (pack.state == PackState.NotDownloaded || pack.state == PackState.Error)
             else -> true
         }
     }
 
     V2Screen(
         title = "Content packs",
-        subtitle = "Download once. Works offline forever after.",
+        subtitle = "Download once from Cloudflare CDN. Works offline forever.",
         onBack = onBack
     ) {
         item(key = "storage-hero") {
@@ -447,34 +428,24 @@ fun PackManagerScreen(
                     color = Color.White
                 )
                 Text(
-                    text = "$installedCount of ${all.size} packs installed. No account, no expiry, no licence check.",
+                    text = "$installedCount of $readyCount live packs installed. SHA-256 verified, no account, works offline forever.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
                 Spacer(Modifier.height(14.dp))
                 PawProgressBar(
-                    progress = if (all.isEmpty()) 0f
-                    else installedCount.toFloat() / all.size.toFloat()
+                    progress = if (readyCount == 0) 0f
+                    else (installedCount.toFloat() / readyCount.toFloat()).coerceIn(0f, 1f)
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton(
-                        text = "Import a pack file",
+                        text = "Import a pack zip",
                         icon = PawIconName.Upload,
                         modifier = Modifier.weight(1f)
                     ) {
                         onImport()
-                        importNote =
-                            "File picker opens here once pack import is wired. PLACEHOLDER"
                     }
-                }
-                importNote?.let { note ->
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
                 }
             }
         }
@@ -490,12 +461,12 @@ fun PackManagerScreen(
             }
         }
 
-        if (all.isEmpty()) {
+        if (packs.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
                     title = "No packs yet",
                     body = "Your catalogue will appear here. Import a pack file or check for downloads.",
-                    actionText = "Import a pack file",
+                    actionText = "Import a pack zip",
                     onAction = onImport
                 )
             }
@@ -504,8 +475,8 @@ fun PackManagerScreen(
                 EmptyState(
                     title = "Nothing in $filter",
                     body = "Try another filter — your packs are still here.",
-                    actionText = "Show all packs",
-                    onAction = { filter = "All" }
+                    actionText = "Show ready packs",
+                    onAction = { filter = "Ready" }
                 )
             }
         }
@@ -515,25 +486,22 @@ fun PackManagerScreen(
                 pack = pack,
                 onDownload = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    overrides[pack.id] = pack.copy(
-                        state = PackState.Downloading, progress = 0f, error = null
-                    )
                     onDownload(pack)
+                },
+                onCancel = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCancel(pack)
                 },
                 onDelete = { pendingDelete = pack }
             )
         }
 
         item(key = "footnote") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PlaceholderTag()
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Pack list and sizes are placeholders until the signed manifest lands.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "HD lesson videos and health illustrations download once over HTTPS, verify SHA-256 checksums, and stay available completely offline.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 
@@ -549,9 +517,6 @@ fun PackManagerScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    overrides[pack.id] = pack.copy(
-                        state = PackState.NotDownloaded, progress = 0f
-                    )
                     onDelete(pack)
                     pendingDelete = null
                 }) { Text("Delete") }
@@ -564,7 +529,12 @@ fun PackManagerScreen(
 }
 
 @Composable
-private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) {
+private fun PackRow(
+    pack: PackUi,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit
+) {
     PawCard(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(
@@ -602,31 +572,38 @@ private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) 
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     V2Pill(
-                        text = when (pack.state) {
-                            PackState.Bundled -> "Bundled"
-                            PackState.Installed -> "Installed"
-                            PackState.Downloading -> "Downloading ${(pack.progress * 100).roundToInt()}%"
-                            PackState.UpdateAvailable -> "Update ready"
-                            PackState.Error -> "Needs retry"
-                            PackState.NotDownloaded -> "Not downloaded"
+                        text = when {
+                            pack.state == PackState.Bundled -> "Bundled"
+                            pack.state == PackState.Installed -> "Installed"
+                            pack.state == PackState.Downloading && pack.stage == "verifying" -> "Verifying SHA-256…"
+                            pack.state == PackState.Downloading && pack.stage == "installing" -> "Installing…"
+                            pack.state == PackState.Downloading -> "Downloading ${(pack.progress * 100).roundToInt()}%"
+                            pack.state == PackState.UpdateAvailable -> "Update ready"
+                            pack.state == PackState.Error -> "Needs retry"
+                            !pack.readyOnCdn -> "Coming soon"
+                            else -> "Ready to download"
                         },
-                        container = when (pack.state) {
-                            PackState.Installed, PackState.Bundled -> PawColors.SageSoft
-                            PackState.Error -> PawColors.CoralSoft
-                            PackState.UpdateAvailable, PackState.Downloading -> PawColors.AmberSoft
-                            PackState.NotDownloaded -> MaterialTheme.colorScheme.surfaceVariant
+                        container = when {
+                            pack.state == PackState.Installed || pack.state == PackState.Bundled -> PawColors.SageSoft
+                            pack.state == PackState.Error -> PawColors.CoralSoft
+                            pack.state == PackState.UpdateAvailable || pack.state == PackState.Downloading -> PawColors.AmberSoft
+                            else -> MaterialTheme.colorScheme.surfaceVariant
                         },
-                        content = when (pack.state) {
-                            PackState.Installed, PackState.Bundled -> PawColors.Success
-                            PackState.Error -> PawColors.Error
-                            PackState.UpdateAvailable, PackState.Downloading -> PawColors.AmberDeep
-                            PackState.NotDownloaded -> MaterialTheme.colorScheme.onSurfaceVariant
+                        content = when {
+                            pack.state == PackState.Installed || pack.state == PackState.Bundled -> PawColors.Success
+                            pack.state == PackState.Error -> PawColors.Error
+                            pack.state == PackState.UpdateAvailable || pack.state == PackState.Downloading -> PawColors.AmberDeep
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
                     Text(
                         text = buildString {
-                            append(fmtMb(pack.sizeMb))
-                            if (pack.version.isNotBlank()) append("  •  v${pack.version}")
+                            if (pack.sizeMb > 0) append(fmtMb(pack.sizeMb))
+                            else if (pack.readyOnCdn) append("<1 MB")
+                            else append("Size TBD")
+                            if (pack.version.isNotBlank() && !pack.version.contains("placeholder")) {
+                                append("  •  v${pack.version}")
+                            }
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -640,7 +617,11 @@ private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) 
             PawProgressBar(progress = pack.progress)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "${fmtMb((pack.sizeMb * pack.progress).roundToInt())} of ${fmtMb(pack.sizeMb)} — safe to leave this screen.",
+                text = when (pack.stage) {
+                    "verifying" -> "Verifying integrity…"
+                    "installing" -> "Unpacking for offline playback…"
+                    else -> "${fmtMb((pack.sizeMb * pack.progress).roundToInt())} of ${if (pack.sizeMb > 0) fmtMb(pack.sizeMb) else "<1 MB"} — safe to leave this screen."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -657,12 +638,21 @@ private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) 
 
         Spacer(Modifier.height(14.dp))
         when (pack.state) {
-            PackState.NotDownloaded, PackState.Error -> PrimaryButton(
-                text = if (pack.state == PackState.Error) "Retry download" else "Download ${fmtMb(pack.sizeMb)}",
-                icon = PawIconName.Download,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onDownload
-            )
+            PackState.NotDownloaded, PackState.Error -> if (pack.readyOnCdn) {
+                val sizeLabel = if (pack.sizeMb > 0) fmtMb(pack.sizeMb) else "<1 MB"
+                PrimaryButton(
+                    text = if (pack.state == PackState.Error) "Retry download" else "Download ($sizeLabel)",
+                    icon = PawIconName.Download,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onDownload
+                )
+            } else {
+                Text(
+                    text = "Planned pack — media not uploaded to CDN yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             PackState.UpdateAvailable -> Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -675,7 +665,7 @@ private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) 
                 SecondaryButton(text = "Delete", modifier = Modifier.weight(1f), onClick = onDelete)
             }
             PackState.Installed -> SecondaryButton(
-                text = "Delete to free ${fmtMb(pack.sizeMb)}",
+                text = "Delete to free ${if (pack.sizeMb > 0) fmtMb(pack.sizeMb) else "<1 MB"}",
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onDelete
             )
@@ -685,11 +675,10 @@ private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) 
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
             )
-            PackState.Downloading -> Text(
-                text = "Downloading in the background…",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+            PackState.Downloading -> SecondaryButton(
+                text = "Cancel download",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onCancel
             )
         }
     }

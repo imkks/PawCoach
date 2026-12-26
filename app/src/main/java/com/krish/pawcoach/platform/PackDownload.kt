@@ -15,6 +15,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.krish.pawcoach.data.PackConfig
+import com.krish.pawcoach.data.PackManifestEntry
 import com.krish.pawcoach.data.PackRegistry
 import java.io.File
 import java.io.FileOutputStream
@@ -163,8 +164,20 @@ object PackManager {
             .addTag("pack-$packId")
             .build()
         WorkManager.getInstance(context.applicationContext)
-            .enqueueUniqueWork(uniqueWorkName(packId), ExistingWorkPolicy.KEEP, request)
+            .enqueueUniqueWork(uniqueWorkName(packId), ExistingWorkPolicy.REPLACE, request)
         return request.id
+    }
+
+    /** Convenience helper: enqueue a manifest entry using the active Cloudflare R2 CDN base. */
+    fun enqueuePack(context: Context, entry: PackManifestEntry): UUID {
+        val cdnBase = FeatureFlags.cdnBaseUrl(context)
+        return enqueueDownload(
+            context = context,
+            packId = entry.id,
+            expectedSha256 = entry.sha256,
+            title = entry.name,
+            url = entry.downloadUrl(cdnBase)
+        )
     }
 
     /** Cancel a running/queued download. The `.part` file is kept for resume. */
@@ -497,44 +510,50 @@ class PackDownloadWorker(
         val expectedSha = inputData.getString(PackManager.KEY_SHA256) ?: ""
         val title = inputData.getString(PackManager.KEY_TITLE) ?: packId
         if (!PackManager.isValidPackId(packId) || url.isBlank()) {
-            return failure("Invalid pack download request")
+            return failure(packId, "Invalid pack download request")
         }
         val part = PackManager.partFile(applicationContext, packId)
         return try {
-            downloadResumable(url, part)
+            downloadResumable(packId, url, part)
             if (isStopped) return Result.failure()
-            progress(100, part.length(), part.length(), "verifying")
+            progress(packId, 100, part.length(), part.length(), "verifying")
             if (expectedSha.isNotBlank() &&
                 !PackManager.sha256Hex(part).equals(expectedSha, ignoreCase = true)
             ) {
                 part.delete() // corrupt/wrong file: resuming it can never help
-                return failure("Checksum mismatch — download discarded, please retry")
+                return failure(packId, "Checksum mismatch — download discarded, please retry")
             }
-            progress(100, part.length(), part.length(), "installing")
+            progress(packId, 100, part.length(), part.length(), "installing")
             PackManager.installZip(applicationContext, part, packId, title)
             part.delete()
-            progress(100, part.length(), part.length(), "done")
+            progress(packId, 100, part.length(), part.length(), "done")
             Result.success(workDataOf(PackManager.KEY_PACK_ID to packId))
         } catch (e: PermanentDownloadException) {
             part.delete()
-            failure(e.message ?: "Download failed")
+            failure(packId, e.message ?: "Download failed")
         } catch (e: IOException) {
             // Keep .part: the retry (or next manual tap) resumes from it.
             if (runAttemptCount < 3 && !isStopped) Result.retry()
-            else failure("Network error: ${e.message ?: "download interrupted"}")
+            else failure(packId, "Network error: ${e.message ?: "download interrupted"}")
         } catch (e: Exception) {
-            failure("Install failed: ${e.message ?: "unknown error"}")
+            failure(packId, "Install failed: ${e.message ?: "unknown error"}")
         }
     }
 
     private class PermanentDownloadException(message: String) : Exception(message)
 
-    private fun failure(message: String): Result =
-        Result.failure(workDataOf(PackManager.KEY_ERROR to message))
+    private fun failure(packId: String, message: String): Result =
+        Result.failure(
+            workDataOf(
+                PackManager.KEY_PACK_ID to packId,
+                PackManager.KEY_ERROR to message
+            )
+        )
 
-    private fun progress(percent: Int, bytes: Long, total: Long, stage: String) {
+    private fun progress(packId: String, percent: Int, bytes: Long, total: Long, stage: String) {
         setProgressAsync(
             workDataOf(
+                PackManager.KEY_PACK_ID to packId,
                 PackManager.KEY_PROGRESS to percent,
                 PackManager.KEY_BYTES to bytes,
                 PackManager.KEY_TOTAL to total,
@@ -544,7 +563,7 @@ class PackDownloadWorker(
     }
 
     /** GET [url] into [part], resuming with a Range header when possible. */
-    private fun downloadResumable(url: String, part: File) {
+    private fun downloadResumable(packId: String, url: String, part: File) {
         part.parentFile?.mkdirs()
         var existing = if (part.isFile) part.length() else 0L
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -578,7 +597,7 @@ class PackDownloadWorker(
                             if (total > 0) ((downloaded * 100) / total).toInt() else -1
                         if (percent != lastPercent) {
                             lastPercent = percent
-                            progress(percent, downloaded, total, "downloading")
+                            progress(packId, percent, downloaded, total, "downloading")
                         }
                     }
                 }

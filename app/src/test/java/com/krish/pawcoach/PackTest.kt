@@ -202,4 +202,21 @@ class PackTest {
         assertEquals("1.0 KB", formatBytes(1024L))
         assertEquals("10 MB", formatBytes(10L * 1024L * 1024L))
     }
+
+    @Test
+    fun cloudflareManifest_parsesRealPacksWithChecksumsAndUrls() {
+        val manifestFile = java.io.File("src/main/assets/packs-manifest.json")
+        assertTrue("packs-manifest.json must exist", manifestFile.isFile)
+        val registry = PackRegistry.parseManifest(manifestFile.readText(Charsets.UTF_8))
+        val ready = registry.downloadable().filter { !it.isPlaceholder }
+        assertEquals(10, ready.size)
+        assertTrue(ready.all { it.sha256.length == 64 })
+        assertTrue(ready.all { (it.estSizeMb ?: 0.0) > 0.0 })
+        val basic = registry.byId("gd-video.basic")!!
+        assertEquals(
+            "https://pub-9795bd2cdfde40f59e838bdbbfb4f603.r2.dev/packs/gd-video.basic/1.0.0.zip",
+            basic.downloadUrl(com.krish.pawcoach.platform.FeatureFlags.CDN_BASE_URL)
+        )
+        assertTrue(com.krish.pawcoach.platform.FeatureFlags.isCdnConfigured())
+    }
 }

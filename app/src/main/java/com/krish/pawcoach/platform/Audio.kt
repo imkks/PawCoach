@@ -4,17 +4,21 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
+import com.krish.pawcoach.R
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Generated audio only — no sound assets, nothing leaves the device.
+ * On-device training audio — nothing leaves the device.
  *
- * - [click]: a short, sharp clicker "click-clack" synthesised on the fly.
+ * - [click]: real 5 KB mechanical clicker sample (`R.raw.clicker`) played via
+ *   low-latency [SoundPool], falling back to a synthesised PCM click-clack if
+ *   not yet loaded.
  * - [whistleStart]/[whistleStop]: a continuous sine tone (dog-whistle range).
  * - [soothingStart]/[soothingStop]: a soft brown-noise "breathing" pad.
  *
@@ -27,16 +31,55 @@ object PawAudio {
 
     // ---- clicker ---------------------------------------------------------
 
-    /** Pre-rendered click PCM so taps feel instant. */
+    /** Pre-rendered click PCM fallback so taps feel instant even before SoundPool loads. */
     private val clickPcm: ShortArray by lazy { renderClick() }
 
+    @Volatile
+    private var clickPool: SoundPool? = null
+
+    @Volatile
+    private var clickSoundId: Int = 0
+
+    @Volatile
+    private var clickLoaded: Boolean = false
+
+    @Synchronized
+    fun preloadClicker(context: Context) {
+        if (clickPool != null) return
+        try {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val pool = SoundPool.Builder()
+                .setMaxStreams(4)
+                .setAudioAttributes(attrs)
+                .build()
+            pool.setOnLoadCompleteListener { _, sampleId, status ->
+                if (status == 0 && sampleId == clickSoundId) {
+                    clickLoaded = true
+                }
+            }
+            clickSoundId = pool.load(context.applicationContext, R.raw.clicker, 1)
+            clickPool = pool
+        } catch (_: Exception) {
+            // Fall back silently to synthesised PCM click.
+        }
+    }
+
     /**
-     * Plays one clicker click. [context] is accepted per the build contract
-     * (kept for future audio-focus handling); playback itself needs no context.
+     * Plays one mechanical clicker click via [SoundPool] (`R.raw.clicker`),
+     * falling back to the synthesised click PCM on the very first tap while
+     * SoundPool finishes decoding.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun click(context: Context) {
         try {
+            if (clickPool == null) preloadClicker(context)
+            val pool = clickPool
+            if (pool != null && clickLoaded && clickSoundId != 0) {
+                val streamId = pool.play(clickSoundId, 1f, 1f, 1, 0, 1f)
+                if (streamId != 0) return
+            }
             val pcm = clickPcm
             val track = buildTrack(pcm.size * 2, AudioTrack.MODE_STATIC)
             track.write(pcm, 0, pcm.size)

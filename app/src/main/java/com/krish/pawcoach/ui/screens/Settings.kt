@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.krish.pawcoach.platform.FeatureFlags
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -158,12 +160,54 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
         }
 
         item {
+            var cdnInput by remember { mutableStateOf(FeatureFlags.customCdnBaseUrl(context)) }
+            val cdnActive = FeatureFlags.isCdnConfigured(context)
             PawCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Content packs & storage", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("70 packs planned. Core catalogue is bundled; video/language packs download once, then work offline. Placeholder packs install locally for review.", style = MaterialTheme.typography.bodyMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Content packs & Cloudflare CDN", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Core catalogue (88 courses, 20 health guides, 229 enriched breeds) is bundled offline. " +
+                            "HD lesson videos and illustrations download once from Cloudflare R2, then work offline forever.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     PrimaryButton(text = "Open pack manager", modifier = Modifier.fillMaxWidth()) { nav(Route.PackManager) }
-                    Text("Content version: " + com.krish.pawcoach.platform.FeatureFlags.CONTENT_VERSION + " • Paywall enabled: " + com.krish.pawcoach.platform.FeatureFlags.PAYWALL_ENABLED, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = cdnInput,
+                        onValueChange = { cdnInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Cloudflare R2 base URL") },
+                        placeholder = { Text("https://pub-xxxx.r2.dev/packs/") },
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecondaryButton(
+                            text = "Save CDN URL",
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            FeatureFlags.setCustomCdnBaseUrl(context, cdnInput)
+                            message = if (FeatureFlags.isCdnConfigured(context)) {
+                                "Cloudflare CDN saved: ${FeatureFlags.cdnBaseUrl(context)}"
+                            } else {
+                                "Custom CDN cleared — pack manager will use local test mode."
+                            }
+                        }
+                        if (cdnInput.isNotBlank()) {
+                            SecondaryButton(
+                                text = "Clear",
+                                modifier = Modifier.weight(0.6f)
+                            ) {
+                                cdnInput = ""
+                                FeatureFlags.setCustomCdnBaseUrl(context, "")
+                                message = "Custom CDN URL cleared."
+                            }
+                        }
+                    }
+                    Text(
+                        "Content: ${FeatureFlags.CONTENT_VERSION} • CDN: ${if (cdnActive) "configured" else "not set"} • Paywall: ${if (FeatureFlags.PAYWALL_ENABLED) "on" else "off"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

@@ -45,7 +45,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.krish.pawcoach.platform.MediaEngine
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -520,6 +526,11 @@ fun ArticleScreen(
         }
 
         item(key = "hero") {
+            val context = LocalContext.current
+            val packBitmap = remember(article.id) {
+                MediaEngine.resolveArticleImage(context, article.id)
+                    ?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -528,13 +539,26 @@ fun ArticleScreen(
                     .padding(22.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    DogIllustration(
-                        modifier = Modifier
-                            .size(130.dp)
-                            .alpha(if (locked) 0.55f else 1f),
-                        seed = article.id.hashCode(),
-                        happy = true
-                    )
+                    if (packBitmap != null) {
+                        Image(
+                            bitmap = packBitmap,
+                            contentDescription = article.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .alpha(if (locked) 0.55f else 1f)
+                        )
+                    } else {
+                        DogIllustration(
+                            modifier = Modifier
+                                .size(130.dp)
+                                .alpha(if (locked) 0.55f else 1f),
+                            seed = article.id.hashCode(),
+                            happy = true
+                        )
+                    }
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         MetaPill(article.category)
@@ -795,26 +819,23 @@ fun BreedScreen(
             }
         }
 
-        item(key = "stats") {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatPill(
-                    icon = PawIconName.Target,
-                    value = breed.size,
-                    label = "Size",
-                    modifier = Modifier.weight(1f)
-                )
-                StatPill(
-                    icon = PawIconName.Chart,
-                    value = breed.weight,
-                    label = "Weight",
-                    modifier = Modifier.weight(1f)
-                )
-                StatPill(
-                    icon = PawIconName.Heart,
-                    value = breed.lifespan,
-                    label = "Lifespan",
-                    modifier = Modifier.weight(1f)
-                )
+        val breedStats = listOfNotNull(
+            breed.size.takeIf { it.isNotBlank() }?.let { Triple(PawIconName.Target, it, "Size") },
+            breed.weight.takeIf { it.isNotBlank() }?.let { Triple(PawIconName.Chart, it, "Weight") },
+            breed.lifespan.takeIf { it.isNotBlank() }?.let { Triple(PawIconName.Heart, it, "Lifespan") }
+        )
+        if (breedStats.isNotEmpty()) {
+            item(key = "stats") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    breedStats.forEach { (icon, value, label) ->
+                        StatPill(
+                            icon = icon,
+                            value = value,
+                            label = label,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
 

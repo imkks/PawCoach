@@ -14,6 +14,8 @@ import androidx.work.workDataOf
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.krish.pawcoach.data.PackConfig
+import com.krish.pawcoach.data.PackRegistry
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -92,9 +94,37 @@ object PackManager {
     private fun downloadDir(context: Context): File =
         File(context.applicationContext.filesDir, "packs-downloads").apply { mkdirs() }
 
-    /** CDN URL for [packId] per the FeatureFlags convention. */
-    fun packUrl(packId: String): String =
-        FeatureFlags.CDN_BASE_URL.trimEnd('/') + "/" + packId + ".zip"
+    /**
+     * CDN URL for [packId] matching Cloudflare R2 layout (`<cdn>/<packId>/<version>.zip`)
+     * when [version] is supplied, or `<cdn>/<packId>.zip` otherwise.
+     */
+    fun packUrl(
+        packId: String,
+        version: String = "",
+        cdnBaseUrl: String = FeatureFlags.CDN_BASE_URL
+    ): String {
+        val base = cdnBaseUrl.trimEnd('/')
+        return if (version.isNotBlank()) "$base/$packId/$version.zip" else "$base/$packId.zip"
+    }
+
+    /** Load the pack registry from bundled assets/packs-manifest.json (fallback: builtIn). */
+    fun loadManifest(context: Context): PackRegistry = try {
+        val json = context.applicationContext.assets
+            .open(PackConfig.MANIFEST_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+        PackRegistry.parseManifest(json)
+    } catch (_: Exception) {
+        PackRegistry.builtIn()
+    }
+
+    /** Map a GoDog programmeId (e.g. `gd-prog-basic`) to its Cloudflare video pack (`gd-video.basic`). */
+    fun packIdForProgramme(programmeId: String): String? =
+        if (programmeId.startsWith("gd-prog-")) {
+            "gd-video." + programmeId.removePrefix("gd-prog-")
+        } else {
+            null
+        }
 
     fun uniqueWorkName(packId: String): String = "pack-download-$packId"
 
@@ -130,6 +160,7 @@ object PackManager {
             )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag("pack-download")
+            .addTag("pack-$packId")
             .build()
         WorkManager.getInstance(context.applicationContext)
             .enqueueUniqueWork(uniqueWorkName(packId), ExistingWorkPolicy.KEEP, request)

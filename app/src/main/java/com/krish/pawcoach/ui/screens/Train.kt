@@ -140,7 +140,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         item(key = "v2hub") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Explore PawCoach v2", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Full catalogue is in. Video and language packs are placeholders until the content list lands — every feature below works end to end.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("88 courses, 20 health guides & 229 enriched breeds bundled offline. Download HD video packs on demand via Content packs.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { ChipPill("Search all", false) { nav(Route.Search) } }
                     item { ChipPill("Collections", false) { nav(Route.Collections) } }

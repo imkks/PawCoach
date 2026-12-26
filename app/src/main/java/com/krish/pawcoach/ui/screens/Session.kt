@@ -42,7 +42,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.krish.pawcoach.platform.MediaEngine
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -244,6 +250,7 @@ fun SessionScreen(
                 ) { page ->
                     if (page < steps.size) {
                         StepPage(
+                            lessonId = lesson.id,
                             step = steps[page],
                             stepIndex = page,
                             stepCount = steps.size,
@@ -366,6 +373,7 @@ fun SessionScreen(
 
 @Composable
 private fun StepPage(
+    lessonId: String,
     step: LessonStep,
     stepIndex: Int,
     stepCount: Int,
@@ -373,7 +381,12 @@ private fun StepPage(
     repsDone: Int,
     onRepsChange: (Int) -> Unit
 ) {
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val stepBitmap = remember(lessonId, stepIndex) {
+        MediaEngine.resolveStepImage(context, lessonId, stepIndex + 1)
+            ?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
+    }
     val target = remember(step.reps) {
         step.reps.filter { it.isDigit() }.toIntOrNull()?.coerceIn(1, 99) ?: 0
     }
@@ -388,14 +401,26 @@ private fun StepPage(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.primaryContainer)
-                .padding(20.dp),
+                .padding(if (stepBitmap != null) 10.dp else 20.dp),
             contentAlignment = Alignment.Center
         ) {
-            DogIllustration(
-                modifier = Modifier.size(150.dp),
-                seed = stepIndex * 7 + dogName.hashCode(),
-                happy = true
-            )
+            if (stepBitmap != null) {
+                Image(
+                    bitmap = stepBitmap,
+                    contentDescription = step.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(190.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                )
+            } else {
+                DogIllustration(
+                    modifier = Modifier.size(150.dp),
+                    seed = stepIndex * 7 + dogName.hashCode(),
+                    happy = true
+                )
+            }
         }
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

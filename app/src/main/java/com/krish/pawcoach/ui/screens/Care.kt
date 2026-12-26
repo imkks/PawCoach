@@ -471,22 +471,40 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
 
         // ---- care reading --------------------------------------------------------------
         item {
+            var healthTopic by remember { mutableStateOf("All") }
             val careArticles = ui.content.articles.filter { article ->
                 val cat = article.category.lowercase()
                 "care" in cat || "health" in cat || "puppy" in cat
             }.ifEmpty { ui.content.articles }
+            val topicOptions = listOf("All", "Vaccination", "Ticks & Fleas", "Deworming")
+            val filteredCare = remember(careArticles, healthTopic) {
+                if (healthTopic == "All") careArticles
+                else careArticles.filter { it.category.contains(healthTopic, ignoreCase = true) }
+            }
             Column {
-                SectionTitle(title = "Care reading")
-                Spacer(Modifier.height(10.dp))
-                if (careArticles.isEmpty()) {
+                SectionTitle(title = "Health & care guides")
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    topicOptions.forEach { label ->
+                        ChipPill(
+                            text = label,
+                            selected = healthTopic == label,
+                            onClick = { healthTopic = label }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (filteredCare.isEmpty()) {
                     Text(
-                        text = "Care articles will appear here with the full " +
-                            "content pack.",
+                        text = "No health guides match this filter yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    careArticles.forEach { article ->
+                    filteredCare.forEach { article ->
                         PawCard(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {

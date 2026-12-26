@@ -266,6 +266,7 @@ class MediaEngine {
     companion object {
         private val AUDIO_EXTENSIONS = listOf("mp3", "m4a", "aac", "ogg", "wav")
         private val VIDEO_EXTENSIONS = listOf("mp4", "webm", "mkv", "mov")
+        private val IMAGE_EXTENSIONS = listOf("webp", "jpg", "jpeg", "png")
 
         /** Cached generated WAV for [title]; null if it cannot be written. */
         fun placeholderTrackFile(
@@ -304,6 +305,43 @@ class MediaEngine {
                     File(packDir, "video/$lessonId.$ext"),
                     File(packDir, "lessons/$lessonId/video.$ext"),
                     File(packDir, "$lessonId.$ext")
+                ).firstOrNull { it.isFile }
+            }
+        }
+
+        /** Lesson cover image inside an installed pack (`images/lessons/<lessonId>.<ext>`). */
+        fun resolveLessonImage(
+            context: Context,
+            lessonId: String,
+            packId: String? = null
+        ): File? = resolveInPacks(context, packId) { packDir ->
+            IMAGE_EXTENSIONS.firstNotNullOfOrNull { ext ->
+                File(packDir, "images/lessons/$lessonId.$ext").takeIf { it.isFile }
+            }
+        }
+
+        /** Step illustration inside an installed pack (`images/steps/<lessonId>_<stepNumber>.<ext>`). */
+        fun resolveStepImage(
+            context: Context,
+            lessonId: String,
+            stepNumber: Int,
+            packId: String? = null
+        ): File? = resolveInPacks(context, packId) { packDir ->
+            IMAGE_EXTENSIONS.firstNotNullOfOrNull { ext ->
+                File(packDir, "images/steps/${lessonId}_${stepNumber}.$ext").takeIf { it.isFile }
+            }
+        }
+
+        /** Article or health-library cover inside an installed pack (`images/health/<articleId>.<ext>`). */
+        fun resolveArticleImage(
+            context: Context,
+            articleId: String,
+            packId: String? = null
+        ): File? = resolveInPacks(context, packId) { packDir ->
+            IMAGE_EXTENSIONS.firstNotNullOfOrNull { ext ->
+                listOf(
+                    File(packDir, "images/health/$articleId.$ext"),
+                    File(packDir, "images/articles/$articleId.$ext")
                 ).firstOrNull { it.isFile }
             }
         }

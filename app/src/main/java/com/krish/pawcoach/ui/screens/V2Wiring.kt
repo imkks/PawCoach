@@ -13,9 +13,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.InsightsV2
-import com.krish.pawcoach.data.PackRegistry
 import com.krish.pawcoach.data.SearchV2
 import com.krish.pawcoach.platform.FeatureFlags
 import com.krish.pawcoach.platform.MediaEngine
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 // Coordinator wiring: real catalogue/state -> Lane C screens, Lane D engines.
 
@@ -34,12 +36,20 @@ import java.time.format.DateTimeFormatter
 fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var installed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val registry = remember(context) { PackManager.loadManifest(context) }
+    var installed by remember { mutableStateOf<Map<String, com.krish.pawcoach.platform.InstalledPack>>(emptyMap()) }
     var storageMb by remember { mutableStateOf(0) }
     var refresh by remember { mutableStateOf(0) }
-    LaunchedEffect(refresh) {
+    val workInfos by remember(context) {
+        WorkManager.getInstance(context.applicationContext)
+            .getWorkInfosByTagFlow("pack-download")
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    // Refresh installed pack list whenever a download finishes or user deletes/imports.
+    val finishedCount = workInfos.count { it.state.isFinished }
+    LaunchedEffect(refresh, finishedCount) {
         withContext(Dispatchers.IO) {
-            installed = PackManager.installedPacks(context).map { it.id }.toSet()
+            installed = PackManager.installedPacks(context).associateBy { it.id }
             storageMb = (PackManager.storageUsedBytes(context) / 1_000_000L).toInt()
         }
     }
@@ -52,36 +62,72 @@ fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
             refresh++
         }
     }
-    val packs = remember(installed) {
-        PackRegistry.builtIn().entries.map { e ->
+    val activeWorkByPack = remember(workInfos, registry) {
+        val map = mutableMapOf<String, WorkInfo>()
+        registry.entries.forEach { e ->
+            // Match work by unique pack tag or output/progress data.
+            val match = workInfos.firstOrNull { wi ->
+                wi.tags.contains("pack-${e.id}") ||
+                    wi.outputData.getString(PackManager.KEY_PACK_ID) == e.id ||
+                    wi.progress.getString(PackManager.KEY_PACK_ID) == e.id
+            }
+            if (match != null) map[e.id] = match
+        }
+        map
+    }
+    val packs = remember(installed, workInfos, registry) {
+        registry.entries.map { e ->
+            val inst = installed[e.id]
+            val wi = activeWorkByPack[e.id]
+            val isRunning = wi?.state == WorkInfo.State.RUNNING || wi?.state == WorkInfo.State.ENQUEUED
+            val isFailed = wi?.state == WorkInfo.State.FAILED
+            val progressPct = wi?.progress?.getInt(PackManager.KEY_PROGRESS, -1) ?: -1
+            val subtitle = when {
+                e.isBundled -> e.itemCount.ifBlank { "Bundled in app" }
+                !e.isPlaceholder -> "${e.itemCount.ifBlank { e.contentType }} • Cloudflare R2 pack"
+                else -> "${e.contentType} • Planned pack (awaiting media)"
+            }
             PackUi(
-                id = e.id, title = e.name,
-                subtitle = "${e.contentType} • ${e.delivery} • PLACEHOLDER until content list lands",
-                sizeMb = (e.estSizeMb ?: 0.0).toInt(),
+                id = e.id,
+                title = e.name,
+                subtitle = subtitle,
+                sizeMb = (e.estSizeMb ?: 0.0).roundToInt(),
                 state = when {
-                    e.delivery == "bundled" -> PackState.Bundled
-                    e.id in installed -> PackState.Installed
+                    e.isBundled -> PackState.Bundled
+                    isRunning -> PackState.Downloading
+                    inst != null -> PackState.Installed
+                    isFailed -> PackState.Error
                     else -> PackState.NotDownloaded
                 },
+                progress = if (progressPct in 0..100) progressPct / 100f else 0f,
                 version = e.version,
-                premium = e.freeOrPremium.contains("premium", true)
+                premium = e.isPremium,
+                error = if (isFailed) wi?.outputData?.getString(PackManager.KEY_ERROR) ?: "Download failed" else null
             )
         }
     }
     PackManagerScreen(
         packs = packs,
         onDownload = { pack ->
-            if (FeatureFlags.isCdnConfigured()) {
-                PackManager.enqueueDownload(context, pack.id)
-                Toast.makeText(context, "Download started — one-time, then offline", Toast.LENGTH_SHORT).show()
-            } else {
-                // Placeholder mode: install a local dummy pack so the full
-                // download/verify/install/delete flow is testable with no server.
+            val entry = registry.byId(pack.id)
+            val cdnBase = FeatureFlags.cdnBaseUrl(context)
+            if (FeatureFlags.isCdnConfigured(context) && entry != null && !entry.isPlaceholder) {
+                PackManager.enqueueDownload(
+                    context = context,
+                    packId = entry.id,
+                    expectedSha256 = entry.sha256,
+                    title = entry.name,
+                    url = entry.downloadUrl(cdnBase)
+                )
+                Toast.makeText(context, "Downloading ${entry.name} from Cloudflare CDN…", Toast.LENGTH_SHORT).show()
+            } else if (!FeatureFlags.isCdnConfigured(context)) {
                 scope.launch {
                     withContext(Dispatchers.IO) { runCatching { PackManager.installPlaceholderPack(context, pack.id) } }
-                    Toast.makeText(context, "PLACEHOLDER pack installed (CDN not configured yet)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Test pack installed locally (set Cloudflare R2 URL in Settings for real downloads)", Toast.LENGTH_LONG).show()
                     refresh++
                 }
+            } else {
+                Toast.makeText(context, "This pack is planned and not uploaded to CDN yet", Toast.LENGTH_LONG).show()
             }
         },
         onDelete = { pack ->
@@ -192,8 +238,27 @@ fun GamesRoute(vm: PawViewModel, back: () -> Unit) {
 fun BreedIdRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val breeds = remember(ui.content) {
-        ui.content.breeds.take(60).map {
-            BreedQuizUi(it.name, "PLACEHOLDER clue — size ${it.size.ifBlank { "varies" }}, energy ${it.energy}/5", it.temperament.ifBlank { "PLACEHOLDER temperament" }, it.size)
+        val enriched = ui.content.breeds.filter { it.size.isNotBlank() && it.temperament.isNotBlank() }
+        val pool = if (enriched.size >= 10) enriched else ui.content.breeds
+        pool.take(120).map { b ->
+            val energyWord = when {
+                b.energy >= 4 -> "high energy"
+                b.energy <= 2 -> "calm energy"
+                else -> "moderate energy"
+            }
+            val barkWord = when {
+                b.barking >= 4 -> "vocal"
+                b.barking <= 2 -> "quiet"
+                else -> "moderate barker"
+            }
+            val clue = "${b.size.ifBlank { "Medium" }} breed · $energyWord (${b.energy}/5) · " +
+                "trainability ${b.trainability}/5 · $barkWord"
+            BreedQuizUi(
+                name = b.name,
+                clue = clue,
+                temperament = b.temperament.ifBlank { "Companion dog" },
+                size = b.size.ifBlank { "Medium" }
+            )
         }
     }
     BreedIdQuizScreen(breeds = breeds, onOpenBreed = { name ->
@@ -267,15 +332,33 @@ fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, b
     val context = LocalContext.current
     val lesson = ui.content.lesson(lessonId)
     val videoFile = remember(lessonId) { MediaEngine.resolveLessonVideo(context, lessonId) }
+    val matchingPackId = remember(lesson?.programmeId) {
+        lesson?.programmeId?.let { PackManager.packIdForProgramme(it) }
+    }
     LessonVideoPlayer(
         title = lesson?.title ?: "Lesson video",
         videoUri = videoFile?.let { android.net.Uri.fromFile(it).toString() },
-        chapters = (lesson?.steps?.mapIndexed { i, s -> ChapterUi(s.title.ifBlank { "Step ${i + 1}" }, i * 60) }
+        chapters = (lesson?.steps?.mapIndexed { i, s -> ChapterUi(s.title.ifBlank { "Step ${i + 1}" }, i * 20) }
             ?: v2PlaceholderChapters()),
         captionsAvailable = false,
         onBack = back,
         onComplete = { vm.completeLesson(lessonId, "just right"); back() },
-        onDownloadPack = { nav(Route.PackManager) },
+        onDownloadPack = {
+            if (matchingPackId != null && FeatureFlags.isCdnConfigured(context)) {
+                val entry = PackManager.loadManifest(context).byId(matchingPackId)
+                if (entry != null && !entry.isPlaceholder) {
+                    PackManager.enqueueDownload(
+                        context = context,
+                        packId = entry.id,
+                        expectedSha256 = entry.sha256,
+                        title = entry.name,
+                        url = entry.downloadUrl(FeatureFlags.cdnBaseUrl(context))
+                    )
+                    Toast.makeText(context, "Downloading ${entry.name}…", Toast.LENGTH_SHORT).show()
+                }
+            }
+            nav(Route.PackManager)
+        },
         onPip = { }
     )
 }

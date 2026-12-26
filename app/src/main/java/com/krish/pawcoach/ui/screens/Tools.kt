@@ -103,8 +103,9 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     var whistleHeld by remember { mutableStateOf(false) }
     var soothingPlaying by remember { mutableStateOf(false) }
 
-    // Never leave a tone running when the user leaves Tools.
-    DisposableEffect(Unit) {
+    // Preload real clicker audio sample on entry and stop streaming tones on exit.
+    DisposableEffect(context) {
+        PawAudio.preloadClicker(context)
         onDispose { PawAudio.release() }
     }
 

@@ -115,6 +115,7 @@ fun LessonVideoPlayer(
     var retryKey by remember { mutableIntStateOf(0) }
     var scrubbing by remember { mutableStateOf(false) }
     var videoView by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
     val speeds = listOf(0.75f, 1f, 1.25f, 1.5f)
     val hasVideo = !videoUri.isNullOrBlank()
 
@@ -152,8 +153,10 @@ fun LessonVideoPlayer(
     LaunchedEffect(speed, prepared, retryKey) {
         if (prepared) {
             runCatching {
-                videoView?.let { view ->
-                    /* speed applied via MediaPlayer in prepared listener */
+                mediaPlayer?.let { mp ->
+                    val wasPlaying = mp.isPlaying
+                    mp.playbackParams = mp.playbackParams.setSpeed(speed)
+                    if (!wasPlaying) mp.pause()
                 }
             }
         }
@@ -259,6 +262,7 @@ fun LessonVideoPlayer(
                                         videoView = view
                                         view.setVideoURI(Uri.parse(videoUri))
                                         view.setOnPreparedListener { player ->
+                                            mediaPlayer = player
                                             prepared = true
                                             durationSec =
                                                 (player.duration / 1000).coerceAtLeast(0)
@@ -338,7 +342,7 @@ fun LessonVideoPlayer(
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Download the pack once and this lesson plays offline, chapters and captions included. PLACEHOLDER until media packs land.",
+                                text = "Download this course's media pack once from Content packs and the video plays offline forever.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.85f),
                                 textAlign = TextAlign.Center

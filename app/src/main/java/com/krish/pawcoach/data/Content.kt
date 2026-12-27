@@ -50,20 +50,27 @@ object ContentLoader {
                 level = safeStr(p.level), description = safeStr(p.description),
                 colour = safeStr(p.colour).ifBlank { "#1B5E5A" },
                 lessonIds = safeList(p.lessonIds).filterNotNull(),
-                outcomes = safeList(p.outcomes).filterNotNull()
+                outcomes = safeList(p.outcomes).filterNotNull(),
+                sourceType = safeStr(p.sourceType),
+                sourceExamTitle = safeStr(p.sourceExamTitle)
             )
         },
         lessons = safeList(pack.lessons).filterNotNull().map { l ->
             l.copy(
                 id = safeStr(l.id), programmeId = safeStr(l.programmeId),
                 title = safeStr(l.title), category = safeStr(l.category),
+                // Rendered copy only: dead Woofz "Talk to a Coach" escalation is
+                // replaced with vet/behaviourist guidance (SolverSafety). The
+                // source lesson body in core-pack.json is preserved verbatim.
                 steps = safeList(l.steps).filterNotNull().map { s ->
                     s.copy(
-                        title = safeStr(s.title), instruction = safeStr(s.instruction),
-                        reps = safeStr(s.reps), tip = safeStr(s.tip)
+                        title = safeStr(s.title),
+                        instruction = SolverSafety.renderedText(safeStr(s.instruction)),
+                        reps = safeStr(s.reps),
+                        tip = SolverSafety.renderedText(safeStr(s.tip))
                     )
                 },
-                tips = safeList(l.tips).filterNotNull()
+                tips = safeList(l.tips).filterNotNull().map { SolverSafety.renderedText(it) }
             )
         },
         commands = safeList(pack.commands).filterNotNull().map { c ->
@@ -72,15 +79,26 @@ object ContentLoader {
                 level = safeStr(c.level), how = safeStr(c.how)
             )
         },
+        // SolverSafety.enrichSolver adds red-flag branching, reconciled
+        // biting/jumping/toilet protocols, safety addenda and forces
+        // safetyPaywallExempt=true (Gson leaves a missing boolean false).
         solvers = safeList(pack.solvers).filterNotNull().map { s ->
-            s.copy(
-                id = safeStr(s.id), title = safeStr(s.title), safety = safeStr(s.safety),
-                assessment = safeList(s.assessment).filterNotNull().map { q ->
-                    q.copy(q = safeStr(q.q), options = safeList(q.options).filterNotNull())
-                },
-                protocol = safeList(s.protocol).filterNotNull().map { d ->
-                    d.copy(title = safeStr(d.title), task = safeStr(d.task))
-                }
+            SolverSafety.enrichSolver(
+                s.copy(
+                    id = safeStr(s.id), title = safeStr(s.title), safety = safeStr(s.safety),
+                    safetyProvenance = safeStr(s.safetyProvenance),
+                    assessment = safeList(s.assessment).filterNotNull().map { q ->
+                        q.copy(
+                            q = safeStr(q.q), options = safeList(q.options).filterNotNull(),
+                            redFlagOptions = safeList(q.redFlagOptions).filterNotNull(),
+                            cautionOptions = safeList(q.cautionOptions).filterNotNull(),
+                            referral = safeStr(q.referral).ifBlank { "management" }
+                        )
+                    },
+                    protocol = safeList(s.protocol).filterNotNull().map { d ->
+                        d.copy(title = safeStr(d.title), task = safeStr(d.task), lessonId = safeStr(d.lessonId))
+                    }
+                )
             )
         },
         articles = safeList(pack.articles).filterNotNull().map { a ->
@@ -102,7 +120,11 @@ object ContentLoader {
             q.copy(
                 q = safeStr(q.q),
                 options = safeList(q.options).filterNotNull(),
-                explanation = safeStr(q.explanation)
+                explanation = safeStr(q.explanation),
+                sourceExamId = safeStr(q.sourceExamId),
+                sourceExamTitle = safeStr(q.sourceExamTitle),
+                sourceType = safeStr(q.sourceType),
+                imageUrl = safeStr(q.imageUrl)
             )
         },
         insights = safeList(pack.insights).filterNotNull(),

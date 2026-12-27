@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +59,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.Logic
+import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.platform.PawAudio
 import com.krish.pawcoach.platform.WalkEngine
 import com.krish.pawcoach.platform.WalkUiState
@@ -68,20 +70,15 @@ import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
 import com.krish.pawcoach.ui.components.AnimatedCount
 import com.krish.pawcoach.ui.components.ChipPill
-import com.krish.pawcoach.ui.components.PawCard
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ProgressRing
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
 import com.krish.pawcoach.ui.components.SectionTitle
-import com.krish.pawcoach.ui.components.StatPill
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-private val Amber = Color(0xFFF59E0B)
-private val Teal = Color(0xFF1B5E5A)
-private val TealDeep = Color(0xFF123F3C)
-private val Cream = Color(0xFFFCF9F4)
-private val Coral = Color(0xFFE0654F)
 
 /**
  * Tools tab: the giant clicker, press-and-hold whistle, generated soothing
@@ -119,30 +116,22 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 Text(
                     text = "Tools",
                     style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = dog?.let { "Clicker, whistle, walks and calm sounds for ${it.name}" }
-                        ?: "Clicker, whistle, walks and calm sounds",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
 
-        // ---- clicker ------------------------------------------------------
+        // ---- clicker: big quiet button + counter -----------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
                 SectionTitle(title = "Clicker")
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Click the instant ${dog?.name ?: "your dog"} does the " +
-                        "right thing, then treat. Timing is everything — " +
-                        "the click marks the moment, the treat pays for it.",
+                    text = "Click, treat.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
@@ -154,7 +143,7 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         vm.incrementClicker()
                     })
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -163,83 +152,78 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     AnimatedCount(value = progress.clickerCount)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "clicks this session",
+                        text = "clicks",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (progress.clickerCount > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = { vm.resetClicker() }) { Text("Reset") }
+                    }
                 }
-                Spacer(Modifier.height(12.dp))
-                SecondaryButton(
-                    text = "Reset counter",
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = progress.clickerCount > 0
-                ) { vm.resetClicker() }
             }
         }
 
-        // ---- walk -----------------------------------------------------------
+        // ---- walk: numbers row -------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth(), onClick = { nav(Route.Walk) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(Teal),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        PawIcon(
-                            name = PawIconName.Walk,
-                            modifier = Modifier.size(34.dp),
-                            tint = Cream
-                        )
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (walkState.running) {
-                                "Walk in progress — ${formatElapsed(walkState.seconds)}"
-                            } else {
-                                "Go for a walk"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = when {
-                                walkState.running && walkState.paused ->
-                                    "Paused. Tap to resume or finish."
-                                walkState.running ->
-                                    "${formatDistance(walkState.distanceMeters)} so far. Tap to open."
-                                dogWalks.isEmpty() ->
-                                    "Time, distance and points, even with the screen off."
-                                else ->
-                                    "${dogWalks.size} walks logged · " +
-                                        "${formatDistance(dogWalks.sumOf { it.distanceMeters })} total"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { nav(Route.Walk) }
+                    .padding(vertical = 8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
                     PawIcon(
-                        name = PawIconName.ChevronRight,
-                        modifier = Modifier.size(26.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        name = PawIconName.Walk,
+                        modifier = Modifier.size(30.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (walkState.running) {
+                            "Walk · ${formatElapsed(walkState.seconds)}"
+                        } else {
+                            "Walk"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = when {
+                            walkState.running && walkState.paused -> "Paused"
+                            walkState.running -> formatDistance(walkState.distanceMeters)
+                            dogWalks.isEmpty() -> "—"
+                            else -> "${dogWalks.size} walks  •  " +
+                                formatDistance(dogWalks.sumOf { it.distanceMeters })
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                PawIcon(
+                    name = PawIconName.ChevronRight,
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         // ---- whistle ----------------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
                 SectionTitle(title = "Whistle")
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Press and hold for a short recall whistle. Most " +
-                        "people barely hear these frequencies — your dog " +
-                        "hears them clearly, so keep bursts brief and always " +
-                        "reward the recall.",
+                    text = "Hold.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -268,7 +252,7 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         .height(96.dp)
                         .scale(whistleScale)
                         .clip(MaterialTheme.shapes.extraLarge)
-                        .background(if (whistleHeld) TealDeep else Teal)
+                        .background(if (whistleHeld) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary)
                         .semantics {
                             contentDescription =
                                 "Whistle button, press and hold to sound $whistleFreqKhz kilohertz"
@@ -297,25 +281,24 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         PawIcon(
                             name = PawIconName.Whistle,
                             modifier = Modifier.size(30.dp),
-                            tint = Cream
+                            tint = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
                             text = if (whistleHeld) {
-                                "Whistling at $whistleFreqKhz kHz…"
+                                "$whistleFreqKhz kHz…"
                             } else {
-                                "Press and hold to whistle"
+                                "Hold to whistle"
                             },
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Cream
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Start at 16 kHz outdoors. If there's no ear flick, " +
-                        "try another frequency — and check your media volume.",
+                    text = "No flick? Change kHz.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -324,39 +307,21 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
 
         // ---- soothing sound ------------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        SectionTitle(title = "Soothing sound")
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "A generated, breathing-paced hush for crate " +
-                                "and settle practice. Play it quietly — it " +
-                                "should sit under the room, not fill it.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    PawIcon(
-                        name = PawIconName.Moon,
-                        modifier = Modifier.size(34.dp),
-                        tint = Teal
-                    )
-                }
+            Column {
+                SectionTitle(title = "Settle")
                 Spacer(Modifier.height(14.dp))
                 if (soothingPlaying) {
                     SecondaryButton(
-                        text = "Stop soothing sound",
+                        text = "Stop",
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         PawAudio.soothingStop()
                         soothingPlaying = false
                     }
                 } else {
-                    PrimaryButton(
-                        text = "Play soothing sound",
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = PawIconName.Play
+                    SecondaryButton(
+                        text = "Play",
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         PawAudio.soothingStart()
                         soothingPlaying = true
@@ -369,6 +334,7 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         item {
             RepCounterCard(dogName = dog?.name ?: "your dog")
         }
+
     }
 }
 
@@ -387,7 +353,7 @@ private fun ClickerButton(onClick: () -> Unit) {
             .size(228.dp)
             .scale(scale)
             .clip(CircleShape)
-            .background(Amber)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
             .semantics {
                 contentDescription = "Clicker button. Tap to click."
                 role = Role.Button
@@ -410,13 +376,13 @@ private fun ClickerButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            PawPrint(modifier = Modifier.size(64.dp), color = TealDeep)
+            PawIcon(PawIconName.Sound, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "CLICK",
+                text = "Click",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
-                color = TealDeep
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
             )
         }
     }
@@ -428,12 +394,11 @@ private fun RepCounterCard(dogName: String) {
     var reps by remember { mutableIntStateOf(0) }
     var target by remember { mutableIntStateOf(10) }
     val haptics = LocalHapticFeedback.current
-    PawCard(modifier = Modifier.fillMaxWidth()) {
-        SectionTitle(title = "Session counter")
-        Spacer(Modifier.height(6.dp))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionTitle(title = "Reps")
+        Spacer(Modifier.height(4.dp))
         Text(
-            text = "Count good reps, not minutes. Short sets with a clear " +
-                "finish keep $dogName keen — stop while it's still fun.",
+            text = "Stop keen.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -444,7 +409,7 @@ private fun RepCounterCard(dogName: String) {
         ) {
             listOf(5, 10, 15, 20).forEach { option ->
                 ChipPill(
-                    text = "Target $option",
+                    text = "$option",
                     selected = target == option,
                     onClick = { target = option }
                 )
@@ -465,7 +430,7 @@ private fun RepCounterCard(dogName: String) {
                     style = MaterialTheme.typography.displayMedium
                 )
                 Text(
-                    text = "of $target reps",
+                    text = "of $target",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -476,27 +441,33 @@ private fun RepCounterCard(dogName: String) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        PawProgressBar(progress = (reps.toFloat() / target).coerceAtMost(1f))
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = when {
-                reps == 0 -> "Tap + for every rep you'd happily pay a treat for."
-                reps < target -> "Nice rhythm. Same picture, same reward."
-                reps == target -> "Target reached — jackpot treat, then a break. " +
-                    "Ending on a win builds tomorrow's enthusiasm."
-                else -> "Past target. One last easy rep, big reward, and stop."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (reps >= target) Teal
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = if (reps >= target) FontWeight.SemiBold else FontWeight.Normal
-        )
-        if (reps > 0) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            repeat(target) { i ->
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (i < reps) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant
+                        )
+                )
+            }
+        }
+        if (reps >= target) {
             Spacer(Modifier.height(10.dp))
-            SecondaryButton(
-                text = "Reset reps",
-                modifier = Modifier.fillMaxWidth()
-            ) { reps = 0 }
+            Text(
+                text = if (reps == target) "Jackpot." else "One more.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        if (reps > 0) {
+            TextButton(onClick = { reps = 0 }) { Text("Reset") }
         }
     }
 }
@@ -538,10 +509,9 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     ) { granted ->
         hasLocation = granted
         permissionNote = if (granted) {
-            "Location on — distance will come from GPS."
+            "GPS on."
         } else {
-            "No problem. Walks still work; distance will be estimated " +
-                "and clearly labelled as simulated."
+            "Distance est."
         }
     }
     val notificationPermission = rememberLauncherForActivityResult(
@@ -549,10 +519,9 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     ) { granted ->
         hasNotifications = granted
         permissionNote = if (granted) {
-            "Notifications on — you'll see live walk time on the lock screen."
+            "On."
         } else {
-            "Notifications off. The walk still records; you just won't see " +
-                "the live lock-screen timer."
+            "Off."
         }
     }
 
@@ -577,8 +546,7 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
         item {
             ScreenHeader(
                 title = "Walk",
-                subtitle = dog?.let { "Out and about with ${it.name}" }
-                    ?: "Out and about",
+                subtitle = dog?.name ?: "",
                 onBack = back
             )
         }
@@ -587,7 +555,7 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
         when {
             finished != null -> {
                 item {
-                    PawCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center
@@ -598,32 +566,19 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             )
                         }
                         Text(
-                            text = "Walk complete",
+                            text = "Done",
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "${dog?.name ?: "Your dog"} earned " +
-                                "${Logic.walkPoints(finished.seconds, finished.distanceMeters)} " +
-                                "points. Sniffing counts as brain work — " +
-                                "a tired, content dog is the goal.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.Medium
                         )
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            StatPill(
-                                icon = PawIconName.Timer,
-                                value = formatElapsed(finished.seconds),
+                            WalkStat(value = formatElapsed(finished.seconds),
                                 label = "time",
                                 modifier = Modifier.weight(1f)
                             )
-                            StatPill(
-                                icon = PawIconName.Walk,
-                                value = formatDistance(finished.distanceMeters),
+                            WalkStat(value = formatDistance(finished.distanceMeters),
                                 label = if (finished.simulated) {
-                                    "distance (estimated)"
+                                    "distance est."
                                 } else {
                                     "distance"
                                 },
@@ -632,16 +587,12 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            StatPill(
-                                icon = PawIconName.Target,
-                                value = "${finished.pee}",
-                                label = "pee stops",
+                            WalkStat(value = "${finished.pee}",
+                                label = "pee",
                                 modifier = Modifier.weight(1f)
                             )
-                            StatPill(
-                                icon = PawIconName.Target,
-                                value = "${finished.poo}",
-                                label = "poo stops",
+                            WalkStat(value = "${finished.poo}",
+                                label = "poo",
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -650,74 +601,68 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             text = "Done",
                             modifier = Modifier.fillMaxWidth()
                         ) { back() }
-                        Spacer(Modifier.height(10.dp))
-                        SecondaryButton(
-                            text = "Walk again",
-                            modifier = Modifier.fillMaxWidth()
-                        ) { summary = null }
                     }
                 }
             }
 
             !walk.running -> {
                 item {
-                    PawCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .size(72.dp)
                                     .clip(CircleShape)
-                                    .background(Teal),
+                                    .background(MaterialTheme.colorScheme.primary),
                                 contentAlignment = Alignment.Center
                             ) {
                                 PawIcon(
                                     name = PawIconName.Walk,
                                     modifier = Modifier.size(40.dp),
-                                    tint = Cream
+                                    tint = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                             Spacer(Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Ready when you are",
+                                    text = "Ready",
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    text = "Time, distance, pace and toilet stops. " +
-                                        "Keeps recording with the screen off.",
+                                    text = "Recording",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                         Spacer(Modifier.height(18.dp))
-                        PermissionRow(
-                            title = "Location for GPS distance",
+                        if (!hasLocation) PermissionRow(
+                            title = "Location",
                             body = if (hasLocation) {
-                                "On — real GPS distance, never uploaded."
+                                "On · GPS"
                             } else {
-                                "Off — distance will be estimated and labelled simulated."
+                                "Off · est."
                             },
                             granted = hasLocation,
-                            actionText = "Allow location",
+                            actionText = "Allow",
                             onAction = {
                                 locationPermission.launch(
                                     Manifest.permission.ACCESS_FINE_LOCATION
                                 )
                             }
                         )
-                        if (Build.VERSION.SDK_INT >= 33) {
+                        if (Build.VERSION.SDK_INT >= 33 && !hasNotifications) {
                             Spacer(Modifier.height(12.dp))
                             PermissionRow(
-                                title = "Notifications for the live timer",
+                                title = "Notifications",
                                 body = if (hasNotifications) {
-                                    "On — elapsed time on your lock screen."
+                                    "On"
                                 } else {
-                                    "Off — the walk still records in the background."
+                                    "Off"
                                 },
                                 granted = hasNotifications,
-                                actionText = "Allow notifications",
+                                actionText = "Allow",
                                 onAction = {
                                     notificationPermission.launch(
                                         Manifest.permission.POST_NOTIFICATIONS
@@ -736,7 +681,7 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                         }
                         Spacer(Modifier.height(18.dp))
                         PrimaryButton(
-                            text = "Start walk",
+                            text = "Start",
                             modifier = Modifier.fillMaxWidth(),
                             icon = PawIconName.Play
                         ) {
@@ -744,87 +689,26 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             WalkEngine.start(context)
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = if (hasLocation) {
-                                "GPS distance is calculated on this phone only. " +
-                                    "PawCoach has no internet permission."
-                            } else {
-                                "Starting without location is fine — the walk " +
-                                    "will be labelled simulated so stats stay honest."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                val recent = ui.user.walks
-                    .filter { it.dogId == dog?.id }
-                    .sortedByDescending { it.epochDay }
-                    .take(3)
-                if (recent.isNotEmpty()) {
-                    item {
-                        PawCard(modifier = Modifier.fillMaxWidth()) {
-                            SectionTitle(title = "Recent walks")
-                            Spacer(Modifier.height(10.dp))
-                            recent.forEachIndexed { index, record ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    PawIcon(
-                                        name = PawIconName.Walk,
-                                        modifier = Modifier.size(24.dp),
-                                        tint = Teal
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${formatDistance(record.distanceMeters)}  •  " +
-                                                formatElapsed(record.seconds),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        Text(
-                                            text = if (record.simulated) {
-                                                "Distance estimated"
-                                            } else {
-                                                "GPS distance"
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = "+${record.points} pts",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                if (index < recent.lastIndex) Spacer(Modifier.height(12.dp))
-                            }
-                        }
                     }
                 }
             }
 
             else -> {
                 item {
-                    PawCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
                                 text = when {
-                                    walk.paused -> "Paused — take your time"
-                                    walk.simulated -> "Walking · distance estimated (no GPS)"
-                                    else -> "Walking · GPS recording"
+                                    walk.paused -> "Paused"
+                                    walk.simulated -> "Est. distance"
+                                    else -> "GPS"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (walk.simulated && !walk.paused) Coral else Teal,
-                                fontWeight = FontWeight.Bold
+                                color = if (walk.simulated && !walk.paused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
                             )
                             Spacer(Modifier.height(14.dp))
                             ProgressRing(
@@ -836,16 +720,8 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             )
                             Spacer(Modifier.height(16.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                StatPill(
-                                    icon = PawIconName.Timer,
-                                    value = paceLabel(walk.seconds, walk.distanceMeters),
+                                WalkStat(value = paceLabel(walk.seconds, walk.distanceMeters),
                                     label = "pace / km",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                StatPill(
-                                    icon = PawIconName.Star,
-                                    value = "+${Logic.walkPoints(walk.seconds, walk.distanceMeters)}",
-                                    label = "points so far",
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -881,10 +757,9 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                 item {
                     Column {
                         if (walk.paused) {
-                            PrimaryButton(
-                                text = "Resume walk",
-                                modifier = Modifier.fillMaxWidth(),
-                                icon = PawIconName.Play
+                            SecondaryButton(
+                                text = "Resume",
+                                modifier = Modifier.fillMaxWidth()
                             ) { WalkEngine.resume(context) }
                         } else {
                             SecondaryButton(
@@ -894,7 +769,7 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                         }
                         Spacer(Modifier.height(12.dp))
                         PrimaryButton(
-                            text = "Finish walk",
+                            text = "Finish",
                             modifier = Modifier.fillMaxWidth(),
                             icon = PawIconName.Check
                         ) {
@@ -904,13 +779,6 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                                 finishAndSave()
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Leaving this screen is fine — the walk keeps " +
-                                "recording in the background until you finish it.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -920,18 +788,17 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     if (showFinishConfirm) {
         AlertDialog(
             onDismissRequest = { showFinishConfirm = false },
-            title = { Text("Finish this walk?") },
+            title = { Text("Finish?") },
             text = {
                 Text(
-                    "It's only been ${formatElapsed(walk.seconds)}. " +
-                        "Save it anyway, or discard and keep going?"
+                    "${formatElapsed(walk.seconds)} so far. Save or discard?"
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     showFinishConfirm = false
                     finishAndSave()
-                }) { Text("Save walk") }
+                }) { Text("Save") }
             },
             dismissButton = {
                 Row {
@@ -941,10 +808,22 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                         back()
                     }) { Text("Discard") }
                     TextButton(onClick = { showFinishConfirm = false }) {
-                        Text("Keep walking")
+                        Text("Keep")
                     }
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun WalkStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -964,14 +843,14 @@ private fun PermissionRow(
         PawIcon(
             name = if (granted) PawIconName.Check else PawIconName.Bell,
             modifier = Modifier.size(26.dp),
-            tint = if (granted) Teal else Amber
+            tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = body,
@@ -993,23 +872,25 @@ private fun ToiletButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    PawCard(modifier = modifier, onClick = onClick) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = "$count",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "$label  •  tap to log",
+                text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
     }
 }
 

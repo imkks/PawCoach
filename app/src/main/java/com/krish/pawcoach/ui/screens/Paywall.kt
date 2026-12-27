@@ -3,18 +3,23 @@ package com.krish.pawcoach.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,7 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,14 +43,13 @@ import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
-import com.krish.pawcoach.ui.components.PawCard
+import com.krish.pawcoach.ui.components.HairlineDivider
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
 import com.krish.pawcoach.ui.components.SelectableCard
-
-private val Amber = Color(0xFFF59E0B)
-private val Teal = Color(0xFF1B5E5A)
+import com.krish.pawcoach.ui.theme.LocalPawTokens
+import com.krish.pawcoach.ui.theme.PawIcons
 
 private data class PlanOption(
     val productId: String,
@@ -115,6 +119,7 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val dogName = ui.user.activeDog()?.name ?: "your dog"
+    val tokens = LocalPawTokens.current
     val premium = ui.user.premium
 
     val billing = remember { BillingManager(context) }
@@ -153,37 +158,35 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
 
         if (premium) {
             item {
-                PawCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    DogIllustration(
+                        modifier = Modifier.size(128.dp),
+                        seed = dogName.hashCode(),
+                        happy = true
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Premium is active",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Every programme, solver, breed guide and " +
+                            "article is unlocked for $dogName. " +
+                            "Now go earn that next passport stamp.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    PrimaryButton(
+                        text = "Continue training",
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        DogIllustration(
-                            modifier = Modifier.size(140.dp),
-                            seed = dogName.hashCode(),
-                            happy = true
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = "Premium is active",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Every programme, solver, breed guide and " +
-                                "article is unlocked for $dogName. " +
-                                "Now go earn that next passport stamp.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        PrimaryButton(
-                            text = "Continue training",
-                            modifier = Modifier.fillMaxWidth(),
-                            icon = PawIconName.Train
-                        ) { back() }
-                    }
+                        icon = PawIconName.Train
+                    ) { back() }
                 }
             }
             return@LazyColumn
@@ -196,17 +199,17 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 DogIllustration(
-                    modifier = Modifier.size(150.dp),
+                    modifier = Modifier.size(144.dp),
                     seed = dogName.hashCode(),
                     happy = true
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = "Unlock $dogName's full journey",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = "The free plan builds the habits. Premium opens " +
                         "the whole library — still fully offline, still no account.",
@@ -218,36 +221,45 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
 
         // ---- before / after -------------------------------------------------
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PawCard(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Free now",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     BeforeAfterRow("Starter programme", included = true)
                     BeforeAfterRow("Today plan & streak", included = true)
                     BeforeAfterRow("Clicker, whistle, walks", included = true)
                     BeforeAfterRow("Care basics", included = true)
                     BeforeAfterRow("Full library", included = false)
                 }
-                PawCard(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(tokens.hairline)
+                )
+                Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "Premium",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Teal
+                            fontWeight = FontWeight.Medium
                         )
-                        Spacer(Modifier.width(6.dp))
-                        PawIcon(
-                            name = PawIconName.Sparkle,
-                            modifier = Modifier.size(20.dp),
-                            tint = Amber
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(tokens.signal)
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     BeforeAfterRow("Every programme", included = true)
                     BeforeAfterRow("Problem solvers", included = true)
                     BeforeAfterRow("Exam & certificates", included = true)
@@ -259,7 +271,7 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
 
         // ---- features ---------------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
                 PremiumFeatures.forEachIndexed { index, (icon, title, body) ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -267,15 +279,15 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                     ) {
                         PawIcon(
                             name = icon,
-                            modifier = Modifier.size(28.dp),
-                            tint = Teal
+                            modifier = Modifier.size(PawIcons.size),
+                            tint = tokens.inkSoft
                         )
-                        Spacer(Modifier.width(14.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = body,
@@ -284,7 +296,11 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             )
                         }
                     }
-                    if (index < PremiumFeatures.lastIndex) Spacer(Modifier.height(16.dp))
+                    if (index < PremiumFeatures.lastIndex) {
+                        Spacer(Modifier.height(12.dp))
+                        HairlineDivider()
+                        Spacer(Modifier.height(12.dp))
+                    }
                 }
             }
         }
@@ -295,7 +311,7 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                 Text(
                     text = "Choose your plan",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -315,7 +331,7 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                         icon = if (plan.badge != null) PawIconName.Star else null,
                         onClick = { selectedPlan = plan }
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -323,32 +339,30 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
         // ---- billing status + CTA --------------------------------------------------
         item {
             Column {
-                PawCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PawIcon(
-                            name = PawIconName.Lock,
-                            modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = billingStatus,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PawIcon(
+                        name = PawIconName.Lock,
+                        modifier = Modifier.size(PawIcons.size),
+                        tint = tokens.quiet
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = billingStatus,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 if (message != null) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = message!!,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 PrimaryButton(
                     text = if (selectedPlan.productId == BillingManager.PRODUCT_LIFETIME) {
                         "Unlock lifetime Premium"
@@ -384,7 +398,7 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SecondaryButton(
                         text = "Restore purchase",
@@ -410,18 +424,20 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
 
         // ---- prototype unlock (clearly labelled) --------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                HairlineDivider()
+                Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PawIcon(
                         name = PawIconName.Sparkle,
-                        modifier = Modifier.size(24.dp),
-                        tint = Amber
+                        modifier = Modifier.size(PawIcons.size),
+                        tint = tokens.signal
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = "Prototype testing",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -433,7 +449,7 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 SecondaryButton(
                     text = "Prototype only: unlock Premium locally",
                     modifier = Modifier.fillMaxWidth()
@@ -448,6 +464,7 @@ fun PaywallScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
 
 @Composable
 private fun BeforeAfterRow(text: String, included: Boolean) {
+    val tokens = LocalPawTokens.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -456,9 +473,8 @@ private fun BeforeAfterRow(text: String, included: Boolean) {
     ) {
         PawIcon(
             name = if (included) PawIconName.Check else PawIconName.Close,
-            modifier = Modifier.size(20.dp),
-            tint = if (included) Teal
-            else MaterialTheme.colorScheme.onSurfaceVariant
+            modifier = Modifier.size(PawIcons.size),
+            tint = if (included) tokens.signal else tokens.quiet
         )
         Spacer(Modifier.width(8.dp))
         Text(

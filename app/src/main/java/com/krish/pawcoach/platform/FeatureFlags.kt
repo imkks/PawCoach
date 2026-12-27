@@ -8,8 +8,8 @@ import android.content.Context
  * Cost model:
  *  - the paywall is OFF while Krish reviews every feature unlocked;
  *  - content packs live on Cloudflare R2 (static object storage, zero egress
- *    fees) as one-time, user-initiated downloads only (no API server, no
- *    accounts, no background polling);
+ *    fees) and auto-download once in the background, Wi-Fi only by default
+ *    (no API server, no accounts, no uploads, no polling);
  *  - everything downloaded then works 100% offline forever.
  */
 object FeatureFlags {
@@ -32,7 +32,7 @@ object FeatureFlags {
     const val PLACEHOLDER_MODE: Boolean = false
 
     /**
-     * Static Cloudflare R2 CDN base for one-time content-pack downloads.
+     * Static Cloudflare R2 CDN base for auto-downloaded content packs.
      * Replace with your public R2 bucket URL or custom domain, e.g.:
      *   "https://pub-<your-r2-id>.r2.dev/packs/"
      *   "https://media.pawcoach.app/packs/"

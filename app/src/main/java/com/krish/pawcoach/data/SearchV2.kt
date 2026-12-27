@@ -41,7 +41,11 @@ data class SearchResult(
     val level: String = "",
     val premium: Boolean = false,
     val score: Int = 0,
-    val matchedTerms: List<String> = emptyList()
+    val matchedTerms: List<String> = emptyList(),
+    /** Placeholder / not-ready content: findable, honestly labelled, demoted. */
+    val placeholder: Boolean = false,
+    /** PawCoach-added label (e.g. "16 of 18 lessons not ready yet"); "" if none. */
+    val note: String = ""
 )
 
 data class BreedRecommendation(
@@ -107,69 +111,236 @@ object SearchV2 {
     // -------------------------------------------------------------- search
 
     /**
-     * Ranked search across programmes, lessons, commands, articles, breeds and
-     * solvers. Blank query = browse mode (everything passing [filters],
-     * grouped by type then title). Scoring: exact title phrase ≫ title token
-     * > id token > category token > body token; synonym matches score half of
-     * direct matches; matching every query term earns a bonus.
+     * Precomputed full-catalogue index. Build once per pack (the search UI
+     * remembers it) and query per keystroke; scoring uses pre-tokenised
+     * fields, so a query never re-scans lesson bodies or pack lookups.
+     *
+     * Index membership (P0-2): every lesson including the 764 bucket lessons,
+     * every command, every real reading article (certificate/exam templates
+     * excluded), every breed and every solver. Empty programmes and the two
+     * orphan-lesson bucket programmes are NOT indexed as programmes — they
+     * were dead ends — but their lessons are. Placeholder lessons stay
+     * findable, labelled [SearchResult.placeholder] and demoted in ranking.
+     */
+    class CatalogueIndex internal constructor(
+        val items: List<SearchResult>,
+        private val titleTokens: List<Set<String>>,
+        private val idTokens: List<Set<String>>,
+        private val categoryTokens: List<Set<String>>,
+        private val bodyTokens: List<Set<String>>
+    ) {
+        fun countsByType(): Map<SearchItemType, Int> =
+            items.groupingBy { it.type }.eachCount()
+
+        /**
+         * Ranked search over the whole index. Blank query = browse mode
+         * (everything passing [filters], grouped by type, real content
+         * before placeholder content, then title). There is no catalogue
+         * cap: [limit] only bounds how many ranked rows the caller asks
+         * for, and the search UI asks for all of them.
+         */
+        fun search(
+            query: String,
+            filters: SearchFilters = SearchFilters(),
+            limit: Int = Int.MAX_VALUE
+        ): List<SearchResult> {
+            val terms = tokensOf(query)
+            val phrase = normV2(query)
+            val out = mutableListOf<SearchResult>()
+            for (i in items.indices) {
+                val item = items[i]
+                if (!passesFilters(item, filters)) continue
+                if (terms.isEmpty()) {
+                    out += item
+                } else {
+                    val scored = scoreItem(
+                        item, titleTokens[i], idTokens[i], categoryTokens[i],
+                        bodyTokens[i], terms, phrase
+                    )
+                    if (scored.score > 0) out += scored
+                }
+            }
+            val sorted = if (terms.isEmpty()) {
+                out.sortedWith(
+                    compareBy<SearchResult> { it.type.ordinal }
+                        .thenBy { it.placeholder }
+                        .thenBy { it.title.lowercase() }
+                        .thenBy { it.id }
+                )
+            } else {
+                out.sortedWith(
+                    compareByDescending<SearchResult> { it.score }
+                        .thenBy { it.placeholder }
+                        .thenBy { it.type.ordinal }
+                        .thenBy { it.title.lowercase() }
+                        .thenBy { it.id }
+                )
+            }
+            return sorted.take(limit.coerceAtLeast(0))
+        }
+    }
+
+    /** Build the full-catalogue index for [pack] (see [CatalogueIndex]). */
+    fun index(pack: ContentPack): CatalogueIndex {
+        val programmes = safeListV2(pack.programmes)
+        val lessons = safeListV2(pack.lessons)
+        val lessonById = lessons.associateBy { it.id }
+        val programmeById = programmes.associateBy { it.id }
+
+        val items = mutableListOf<SearchResult>()
+        val bodies = mutableListOf<String>()
+
+        programmes.forEach { programme ->
+            val programmeLessons = safeListV2(programme.lessonIds)
+                .mapNotNull { lessonById[it] }
+            // Empty programmes and orphan buckets are not search results.
+            if (programmeLessons.isEmpty() ||
+                PlaceholderLessons.isBucketProgramme(programme) ||
+                PlaceholderLessons.realLessons(programmeLessons).isEmpty()
+            ) return@forEach
+            val note = PlaceholderLessons.programmeNote(programmeLessons)
+            // CourseGuide owner title/subtitle first; original title is
+            // kept in the subtitle and indexed in the body so both owner
+            // language and source titles are findable.
+            val guide = CourseGuide.programme(programme.id)
+            items += SearchResult(
+                SearchItemType.PROGRAMME, programme.id,
+                guide?.ownerTitle?.ifBlank { null }
+                    ?: programme.title.ifBlank { programme.id },
+                subtitle = guide?.let {
+                    listOf(it.subtitle, "Original: ${it.originalTitle}")
+                        .filter { text -> text.isNotBlank() }.joinToString(" \u2022 ")
+                } ?: programme.description,
+                category = programme.category, level = programme.level,
+                premium = programme.premium,
+                placeholder = PlaceholderLessons.isMostlyPlaceholder(programmeLessons),
+                note = note
+            )
+            bodies += listOfNotNull(
+                programme.title, programme.description,
+                safeListV2(programme.outcomes).joinToString(" "),
+                programme.level, programme.category,
+                guide?.ownerTitle, guide?.originalTitle, guide?.subtitle,
+                guide?.whoFor, guide?.outcome, guide?.contentNote
+            ).joinToString(" ")
+        }
+        lessons.forEach { lesson ->
+            val placeholder = PlaceholderLessons.isPlaceholder(lesson)
+            val parent = programmeById[lesson.programmeId]
+            val parentTitle = parent?.title?.takeIf {
+                it.isNotBlank() && !PlaceholderLessons.isBucketProgramme(parent)
+            }
+            val guide = CourseGuide.lesson(lesson.id)
+            items += SearchResult(
+                SearchItemType.LESSON, lesson.id,
+                guide?.plainTitle?.ifBlank { null }
+                    ?: lesson.title.ifBlank { lesson.id },
+                subtitle = when {
+                    placeholder -> listOfNotNull(
+                        PlaceholderLessons.NOT_READY_LABEL, parentTitle
+                    ).joinToString("  \u2022  ")
+                    guide != null -> listOf(
+                        guide.subtitle, "Original: ${guide.originalTitle}"
+                    ).filter { it.isNotBlank() }.joinToString(" \u2022 ")
+                    parentTitle != null -> parentTitle
+                    else -> lesson.category
+                },
+                category = lesson.category, premium = lesson.premium,
+                placeholder = placeholder,
+                note = if (placeholder) PlaceholderLessons.NOT_READY_LABEL else ""
+            )
+            // Placeholder converter text (incl. the false CDN-pack promise)
+            // is never searchable body copy; the source outline titles are.
+            // Guide copy (owner language) is indexed either way.
+            val guideBody = listOfNotNull(
+                lesson.title, guide?.plainTitle, guide?.originalTitle,
+                guide?.subtitle, guide?.outcome, guide?.note
+            ).joinToString(" ")
+            bodies += if (placeholder) {
+                lesson.category + " " + (parentTitle ?: "") + " " + guideBody
+            } else {
+                PlaceholderLessons.renderableSteps(lesson)
+                    .joinToString(" ") { "${it.title} ${it.instruction} ${it.tip}" } +
+                    " " + safeListV2(lesson.tips).joinToString(" ") +
+                    " " + (parentTitle ?: "") + " " + guideBody
+            }
+        }
+        safeListV2(pack.commands).forEach { command ->
+            items += SearchResult(
+                SearchItemType.COMMAND, command.id, command.name.ifBlank { command.id },
+                subtitle = command.how, category = "Commands",
+                level = command.level, premium = command.premium
+            )
+            bodies += command.level + " " + command.how
+        }
+        safeListV2(pack.articles).filter { it.isReadingArticle() }.forEach { article ->
+            items += SearchResult(
+                SearchItemType.ARTICLE, article.id, article.title.ifBlank { article.id },
+                subtitle = safeListV2(article.takeaways).firstOrNull() ?: "",
+                category = article.category, premium = article.premium
+            )
+            bodies += safeListV2(article.takeaways).joinToString(" ") +
+                " " + safeListV2(article.body).joinToString(" ")
+        }
+        safeListV2(pack.breeds).forEach { breed ->
+            val enriched = breed.hasEnrichedTraits
+            items += SearchResult(
+                SearchItemType.BREED, breed.id, breed.name.ifBlank { breed.id },
+                subtitle = listOf(
+                    breed.temperament,
+                    breed.size,
+                    if (enriched) "" else "Full guide not ready yet"
+                ).filter { it.isNotBlank() }.joinToString("  •  "),
+                category = "Breeds", premium = false,
+                placeholder = !enriched,
+                note = if (enriched) "" else "Full guide not ready yet"
+            )
+            // Unenriched breeds carry placeholder care text and fake trait
+            // defaults; neither is searchable or shown as real data.
+            bodies += if (enriched) {
+                "${breed.size} ${breed.weight} ${breed.temperament} ${breed.care}"
+            } else {
+                breed.size
+            }
+        }
+        safeListV2(pack.solvers).forEach { solver ->
+            items += SearchResult(
+                SearchItemType.SOLVER, solver.id, solver.title.ifBlank { solver.id },
+                subtitle = solver.safety, category = "Behaviour",
+                premium = solver.premium
+            )
+            bodies += safeListV2(solver.protocol)
+                .joinToString(" ") { "${it.title} ${it.task}" }
+        }
+
+        return CatalogueIndex(
+            items = items,
+            titleTokens = items.map { tokensOf(it.title).toSet() },
+            idTokens = items.map { tokensOf(it.id.replace('-', ' ')).toSet() },
+            categoryTokens = items.map { tokensOf(it.category).toSet() },
+            bodyTokens = items.mapIndexed { i, item ->
+                tokensOf(item.subtitle + " " + bodies[i]).toSet()
+            }
+        )
+    }
+
+    /**
+     * Ranked search across programmes, lessons, commands, articles, breeds
+     * and solvers. Scoring: exact title phrase > title token > id token >
+     * category token > body token; synonym matches score half of direct
+     * matches; matching every query term earns a bonus; solvers/commands get
+     * a small door-first bonus on problem wording; placeholder content is
+     * demoted below real content with the same match.
      */
     fun searchCatalogue(
         pack: ContentPack,
         query: String,
         filters: SearchFilters = SearchFilters(),
         limit: Int = 50
-    ): List<SearchResult> {
-        val items = catalogueItems(pack).filter { passesFilters(it, filters) }
-        val terms = tokensOf(query)
-        if (terms.isEmpty()) {
-            return items
-                .sortedWith(compareBy<SearchResult> { it.type.ordinal }
-                    .thenBy { it.title.lowercase() }.thenBy { it.id })
-                .take(limit.coerceAtLeast(0))
-        }
-        val phrase = normV2(query)
-        return items.mapNotNull { item ->
-            val scored = scoreItem(item, terms, phrase, pack)
-            if (scored.score > 0) scored else null
-        }.sortedWith(
-            compareByDescending<SearchResult> { it.score }
-                .thenBy { it.type.ordinal }
-                .thenBy { it.title.lowercase() }
-                .thenBy { it.id }
-        ).take(limit.coerceAtLeast(0))
-    }
+    ): List<SearchResult> = index(pack).search(query, filters, limit)
 
     /** Flatten the pack into searchable rows (also useful for a browse/all screen). */
-    fun catalogueItems(pack: ContentPack): List<SearchResult> {
-        val out = mutableListOf<SearchResult>()
-        safeListV2(pack.programmes).forEach { p ->
-            out += SearchResult(SearchItemType.PROGRAMME, p.id, p.title.ifBlank { p.id },
-                subtitle = p.description, category = p.category, level = p.level, premium = p.premium)
-        }
-        safeListV2(pack.lessons).forEach { l ->
-            out += SearchResult(SearchItemType.LESSON, l.id, l.title.ifBlank { l.id },
-                subtitle = safeListV2(l.steps).firstOrNull()?.instruction ?: "",
-                category = l.category, premium = l.premium)
-        }
-        safeListV2(pack.commands).forEach { c ->
-            out += SearchResult(SearchItemType.COMMAND, c.id, c.name.ifBlank { c.id },
-                subtitle = c.how, category = "Commands", level = c.level, premium = c.premium)
-        }
-        safeListV2(pack.articles).forEach { a ->
-            out += SearchResult(SearchItemType.ARTICLE, a.id, a.title.ifBlank { a.id },
-                subtitle = safeListV2(a.takeaways).firstOrNull() ?: "",
-                category = a.category, premium = a.premium)
-        }
-        safeListV2(pack.breeds).forEach { b ->
-            out += SearchResult(SearchItemType.BREED, b.id, b.name.ifBlank { b.id },
-                subtitle = b.temperament, category = "Breeds", premium = false)
-        }
-        safeListV2(pack.solvers).forEach { s ->
-            out += SearchResult(SearchItemType.SOLVER, s.id, s.title.ifBlank { s.id },
-                subtitle = s.safety, category = "Behaviour", premium = s.premium)
-        }
-        return out
-    }
+    fun catalogueItems(pack: ContentPack): List<SearchResult> = index(pack).items
 
     private fun passesFilters(item: SearchResult, filters: SearchFilters): Boolean {
         if (filters.types.isNotEmpty() && item.type !in filters.types) return false
@@ -183,27 +354,41 @@ object SearchV2 {
         return true
     }
 
-    private fun scoreItem(item: SearchResult, terms: List<String>, phrase: String, pack: ContentPack): SearchResult {
-        val titleTokens = tokensOf(item.title).toSet()
-        val idTokens = tokensOf(item.id.replace('-', ' ')).toSet()
-        val categoryTokens = tokensOf(item.category).toSet()
-        val bodyTokens = tokensOf(item.subtitle + " " + extraBody(item, pack)).toSet()
-
+    private fun scoreItem(
+        item: SearchResult,
+        titleTokens: Set<String>,
+        idTokens: Set<String>,
+        categoryTokens: Set<String>,
+        bodyTokens: Set<String>,
+        terms: List<String>,
+        phrase: String
+    ): SearchResult {
         var score = 0
         val matched = mutableListOf<String>()
         if (phrase.length > 2 && normV2(item.title).contains(phrase)) score += 60
         for (term in terms) {
             val direct = fieldScore(term, titleTokens, idTokens, categoryTokens, bodyTokens)
             val synonymBest = synonymAliases[term].orEmpty()
-                .maxOfOrNull { alias -> fieldScore(stem(alias), titleTokens, idTokens, categoryTokens, bodyTokens) } ?: 0
+                .maxOfOrNull { alias ->
+                    fieldScore(stem(alias), titleTokens, idTokens, categoryTokens, bodyTokens)
+                } ?: 0
             val best = maxOf(direct, synonymBest / 2)
             if (best > 0) {
                 score += best
                 matched += term
             }
         }
+        if (score == 0) return item.copy(score = 0, matchedTerms = matched)
         if (terms.size > 1 && matched.size == terms.size) score += 25 // all terms matched
-        return item.copy(score = score, matchedTerms = matched)
+        // One door per problem: the solver/command door leads its duplicate
+        // programme/lesson doors for the same wording.
+        score += when (item.type) {
+            SearchItemType.SOLVER -> 6
+            SearchItemType.COMMAND -> 3
+            else -> 0
+        }
+        if (item.placeholder) score -= 15
+        return item.copy(score = score.coerceAtLeast(1), matchedTerms = matched)
     }
 
     private fun fieldScore(
@@ -215,27 +400,6 @@ object SearchV2 {
         term in category -> 20
         term in body -> 8
         else -> 0
-    }
-
-    /** Extra searchable text per item (outcomes, steps, care notes, protocol…). */
-    private fun extraBody(item: SearchResult, pack: ContentPack): String = when (item.type) {
-        SearchItemType.PROGRAMME -> pack.programme(item.id)?.let {
-            safeListV2(it.outcomes).joinToString(" ") + " " + it.level
-        } ?: ""
-        SearchItemType.LESSON -> pack.lesson(item.id)?.let { lesson ->
-            safeListV2(lesson.steps).joinToString(" ") { "${it.title} ${it.instruction} ${it.tip}" } +
-                " " + safeListV2(lesson.tips).joinToString(" ")
-        } ?: ""
-        SearchItemType.COMMAND -> pack.commands.firstOrNull { it.id == item.id }?.level ?: ""
-        SearchItemType.ARTICLE -> pack.article(item.id)?.let {
-            safeListV2(it.takeaways).joinToString(" ") + " " + safeListV2(it.body).joinToString(" ")
-        } ?: ""
-        SearchItemType.BREED -> pack.breed(item.id)?.let {
-            "${it.size} ${it.weight} ${it.temperament} ${it.care}"
-        } ?: ""
-        SearchItemType.SOLVER -> pack.solver(item.id)?.let { solver ->
-            safeListV2(solver.protocol).joinToString(" ") { "${it.title} ${it.task}" }
-        } ?: ""
     }
 
     // -------------------------------------------------------------- breed-aware
@@ -288,11 +452,21 @@ object SearchV2 {
         // Breed's linked programme always surfaces, even if keywords missed it.
         breed?.programmeId?.takeIf { it.isNotBlank() }?.let { programmeId ->
             if (programmeId !in seen) {
-                pack.programme(programmeId)?.let { p ->
+                pack.programme(programmeId)
+                    ?.takeIf {
+                        safeListV2(it.lessonIds).isNotEmpty() &&
+                            !PlaceholderLessons.isBucketProgramme(it)
+                    }
+                    ?.let { p ->
                     scored += BreedRecommendation(
-                        SearchResult(SearchItemType.PROGRAMME, p.id, p.title.ifBlank { p.id },
-                            subtitle = p.description, category = p.category, level = p.level,
-                            premium = p.premium, score = 50),
+                        SearchResult(
+                            SearchItemType.PROGRAMME, p.id,
+                            CourseGuide.programme(p.id)?.ownerTitle?.ifBlank { null }
+                                ?: p.title.ifBlank { p.id },
+                            subtitle = CourseGuide.programme(p.id)?.subtitle ?: p.description,
+                            category = p.category, level = p.level,
+                            premium = p.premium, score = 50
+                        ),
                         "The programme matched to ${breed.name}s."
                     )
                 }
@@ -354,7 +528,7 @@ object SearchV2 {
         val seen = mutableSetOf<String>()
         if (collection.categories.isNotEmpty()) {
             val filters = SearchFilters(types = collection.types, categories = collection.categories.toSet())
-            for (item in searchCatalogue(pack, "", filters, limit = 500)) {
+            for (item in searchCatalogue(pack, "", filters, limit = Int.MAX_VALUE)) {
                 if (seen.add(item.id)) out += item
             }
         }

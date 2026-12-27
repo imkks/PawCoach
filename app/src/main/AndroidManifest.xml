@@ -3,12 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Offline-first by design. INTERNET + ACCESS_NETWORK_STATE exist ONLY for
-      one-time, user-initiated content-pack downloads from a static CDN
-      (PackDownloadWorker, explicit tap, resumable, checksum-verified).
-      No API server, no account, no analytics, no background sync/polling:
-      after a pack downloads, the app works fully offline. See
-      platform/FeatureFlags.kt + platform/PackDownload.kt.
+      Offline-first by design. INTERNET + ACCESS_NETWORK_STATE exist ONLY
+      for auto-downloading content packs once from a static CDN
+      (AutoDownloadWorker, Wi-Fi only by default, resumable,
+      SHA-256 verified). Nothing is uploaded. No API server, no account,
+      no analytics, no sync/polling: after packs arrive, fully offline.
+      See platform/FeatureFlags.kt + platform/PackDownload.kt.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

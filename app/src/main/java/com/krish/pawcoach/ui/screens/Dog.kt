@@ -1,6 +1,8 @@
 package com.krish.pawcoach.ui.screens
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
@@ -41,32 +44,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.krish.pawcoach.PawViewModel
+import com.krish.pawcoach.data.Exams
 import com.krish.pawcoach.data.Logic
 import com.krish.pawcoach.data.WeightEntry
+import com.krish.pawcoach.platform.ShareExport
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.DogAvatar
-import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
-import com.krish.pawcoach.ui.art.StreakFlame
-import com.krish.pawcoach.ui.components.AnimatedCount
 import com.krish.pawcoach.ui.components.ChipPill
 import com.krish.pawcoach.ui.components.EmptyState
-import com.krish.pawcoach.ui.components.PawCard
 import com.krish.pawcoach.ui.components.PawProgressBar
-import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.SecondaryButton
 import com.krish.pawcoach.ui.components.SectionTitle
-import com.krish.pawcoach.ui.components.StatPill
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.max
 import kotlin.math.min
 
-private val Amber = Color(0xFFF59E0B)
-private val Teal = Color(0xFF1B5E5A)
 
 /**
  * Dog tab: profile hero, lifetime stats, skill map, passport stamps,
@@ -92,19 +89,12 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Dog",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = dog?.let { "${it.name}'s profile, skills and passport" }
-                            ?: "Your dog's profile and progress",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "Dog",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
                 IconButton(
                     onClick = { nav(Route.Settings) },
                     modifier = Modifier
@@ -124,9 +114,8 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             item {
                 EmptyState(
                     title = "No dog yet",
-                    body = "Answer a few questions and PawCoach will build a " +
-                        "training plan that fits your dog.",
-                    actionText = "Start the quiz",
+                    body = "7 questions.",
+                    actionText = "Start",
                     onAction = { nav(Route.Onboarding) }
                 )
             }
@@ -140,9 +129,10 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             .filter { it.dogId == dog.id }
             .sortedBy { it.epochDay }
 
-        // ---- profile hero -------------------------------------------------
+        // ---- passport: identity, then numbers ------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            val latestWeight = dogWeights.lastOrNull()
+            Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DogAvatar(name = dog.name, size = 84.dp)
                     Spacer(Modifier.width(16.dp))
@@ -150,62 +140,52 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         Text(
                             text = dog.name,
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = listOf(dog.breed, dog.ageGroup, dog.size)
-                                .filter { it.isNotBlank() }
-                                .joinToString("  •  "),
+                            text = listOfNotNull(
+                                dog.breed.ifBlank { null },
+                                dog.ageGroup.ifBlank { null },
+                                dog.size.ifBlank { null },
+                                latestWeight?.let { String.format("%.1f kg", it.kg) }
+                            ).joinToString("  ·  "),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (programme != null) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 text = programme.title,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
-                    StreakFlame(streak = progress.streak)
                 }
-                if (dog.goals.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        dog.goals.forEach { goal ->
-                            ChipPill(text = goal, selected = true, onClick = {})
-                        }
-                    }
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DogStat("${progress.completedLessons.size}", "lessons", Modifier.weight(1f))
+                    DogStat("${dogWalks.size}", "walks", Modifier.weight(1f))
+                    DogStat("${progress.streak}", "days", Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PawIcon(
-                        name = PawIconName.Star,
-                        modifier = Modifier.size(22.dp),
-                        tint = Amber
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    AnimatedCount(value = progress.points)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "points earned",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Spacer(Modifier.height(16.dp))
+                com.krish.pawcoach.ui.components.PrimaryButton(
+                    text = "Train",
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = PawIconName.Play
+                ) { nav(Route.Main(Tab.Today)) }
             }
         }
 
         // ---- switch / add dog ----------------------------------------------
         item {
             Column {
-                SectionTitle(title = "Your dogs")
-                Spacer(Modifier.height(8.dp))
+                if (ui.user.dogs.size > 1) {
+                    SectionTitle(title = "Dogs")
+                    Spacer(Modifier.height(8.dp))
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -226,116 +206,141 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
         }
 
-        // ---- lifetime stats --------------------------------------------------
+        // ---- path: course progress, tappable (replaces 21 raw category bars)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatPill(
-                        icon = PawIconName.Flame,
-                        value = "${progress.streak}",
-                        label = "day streak",
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatPill(
-                        icon = PawIconName.Check,
-                        value = "${progress.completedLessons.size}",
-                        label = "lessons done",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatPill(
-                        icon = PawIconName.Walk,
-                        value = "${dogWalks.size}",
-                        label = "walks logged",
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatPill(
-                        icon = PawIconName.Timer,
-                        value = "${progress.todayMinutes} min",
-                        label = "trained today",
-                        modifier = Modifier.weight(1f)
-                    )
+            val pathIds = buildList {
+                addAll(com.krish.pawcoach.data.CurriculumPath.MAIN_PATH)
+                if (dog.ageGroup == "Puppy") add(1, com.krish.pawcoach.data.CurriculumPath.PUPPY)
+            }
+            val courses = pathIds.mapNotNull { ui.content.programme(it) }
+            val doneCourses = courses.count { c ->
+                c.lessonIds.isNotEmpty() && c.lessonIds.all { it in progress.completedLessons }
+            }
+            Column {
+                SectionTitle(title = "Path · $doneCourses/${courses.size}")
+                Spacer(Modifier.height(6.dp))
+                courses.forEachIndexed { index, course ->
+                    val done = course.lessonIds.count { it in progress.completedLessons }
+                    val complete = course.lessonIds.isNotEmpty() && done == course.lessonIds.size
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                nav(Route.ProgrammeDetail(course.id))
+                            }
+                            .padding(vertical = 7.dp)
+                    ) {
+                        if (complete) {
+                            PawIcon(
+                                PawIconName.Check,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Text(
+                                text = "${index + 1}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (course.id == dog.programmeId) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.width(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = com.krish.pawcoach.data.CourseGuide.programme(course.id)
+                                    ?.ownerTitle?.ifBlank { null } ?: course.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (course.id == dog.programmeId) {
+                                    FontWeight.Medium
+                                } else {
+                                    FontWeight.Normal
+                                }
+                            )
+                            PawProgressBar(
+                                progress = if (course.lessonIds.isEmpty()) 0f
+                                else done.toFloat() / course.lessonIds.size
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "$done/${course.lessonIds.size}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
 
-        // ---- skill map --------------------------------------------------------
-        item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(title = "Skill map")
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Lessons completed in each area of training.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(14.dp))
-                val categories = ui.content.lessons
-                    .map { it.category }
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                if (categories.isEmpty()) {
-                    Text(
-                        text = "Skills will appear here as lessons load.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                } else {
-                    categories.forEachIndexed { index, category ->
-                        val inCategory = ui.content.lessons.filter {
-                            it.category == category
+        // ---- saved: every favourite type, one home --------------------------
+        if (progress.favourites.isNotEmpty()) {
+            item {
+                var showAllSaved by remember { mutableStateOf(false) }
+                val saved = progress.favourites.mapNotNull { id ->
+                    ui.content.programme(id)?.let { Triple(it.title, "Course", Route.ProgrammeDetail(it.id) as Route?) }
+                        ?: ui.content.solver(id)?.let { Triple(it.title, "Solver", Route.SolverDetail(it.id) as Route?) }
+                        ?: ui.content.article(id)?.let { Triple(it.title, "Article", Route.ArticleDetail(it.id) as Route?) }
+                        ?: ui.content.breed(id)?.let { Triple(it.name, "Breed", Route.BreedDetail(it.id) as Route?) }
+                        ?: ui.content.commands.firstOrNull { it.id == id }
+                            ?.let { Triple(it.name, "Command", null) }
+                }
+                if (saved.isNotEmpty()) {
+                    Column {
+                        SectionTitle(title = "Saved · ${saved.size}")
+                        Spacer(Modifier.height(4.dp))
+                        (if (showAllSaved) saved else saved.take(6)).forEach { (title, kind, route) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (route != null) {
+                                            Modifier.clickable { nav(route) }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .padding(vertical = 7.dp)
+                            ) {
+                                PawIcon(
+                                    PawIconName.Heart,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
-                        val done = inCategory.count {
-                            it.id in progress.completedLessons
+                        if (saved.size > 6) {
+                            TextButton(onClick = { showAllSaved = !showAllSaved }) {
+                                Text(if (showAllSaved) "Less" else "All ${saved.size}")
+                            }
                         }
-                        val fraction = if (inCategory.isEmpty()) 0f
-                        else done.toFloat() / inCategory.size
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = category,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "$done/${inCategory.size}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        PawProgressBar(progress = fraction)
-                        if (index < categories.lastIndex) Spacer(Modifier.height(14.dp))
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                SecondaryButton(
-                    text = "Keep training",
-                    modifier = Modifier.fillMaxWidth()
-                ) { nav(Route.Main(Tab.Train)) }
             }
         }
 
         // ---- passport stamps ---------------------------------------------------
         item {
+            val context = LocalContext.current
             val earned = remember(progress, ui.content) {
                 (Logic.stampsFor(progress, ui.content) + progress.stamps).sorted()
             }
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(title = "${dog.name}'s passport")
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (earned.isEmpty()) {
-                        "Finish lessons, walks and streaks to collect stamps."
-                    } else {
-                        "${earned.size} stamp${if (earned.size == 1) "" else "s"} collected. " +
-                            "Every one is a real day of training."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column {
+                SectionTitle(title = "Stamps · ${earned.size}")
                 if (earned.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -345,207 +350,144 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "Still to earn",
+                    text = "Next",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
-                Spacer(Modifier.height(8.dp))
-                MilestoneRow(
-                    label = "7-day streak",
-                    current = min(progress.streak, 7),
-                    target = 7
-                )
-                MilestoneRow(
-                    label = "10 lessons completed",
-                    current = min(progress.completedLessons.size, 10),
-                    target = 10
-                )
-                MilestoneRow(
-                    label = "10 walks logged",
-                    current = min(dogWalks.size, 10),
-                    target = 10
-                )
-                MilestoneRow(
-                    label = "500 points",
-                    current = min(progress.points, 500),
-                    target = 500
-                )
+                Spacer(Modifier.height(4.dp))
+                MilestoneRow("7-day streak", min(progress.streak, 7), 7)
+                MilestoneRow("10 lessons", min(progress.completedLessons.size, 10), 10)
+                MilestoneRow("10 walks", min(dogWalks.size, 10), 10)
+                if (earned.isNotEmpty()) {
+                    TextButton(onClick = {
+                        ShareExport.sharePassport(
+                            context, dog, progress, earned.map { prettyStamp(it) }
+                        )
+                    }) { Text("Share") }
+                }
             }
         }
 
         // ---- certificates -------------------------------------------------------
+        // P0-5: certificates only where Woofz had one (28 programmes),
+        // earned by completing that programme. A short-quiz pass and
+        // finishing any other programme are achievements, not certificates.
         item {
-            val completedProgrammes = ui.content.programmes.filter { prog ->
+            val certificated = ui.content.programmes.filter { prog ->
+                Exams.certificateEarned(prog, progress.completedLessons)
+            }
+            val completedOther = ui.content.programmes.count { prog ->
                 prog.lessonIds.isNotEmpty() &&
-                    prog.lessonIds.all { it in progress.completedLessons }
+                    prog.lessonIds.all { it in progress.completedLessons } &&
+                    !Exams.hasSourceCertificate(prog)
             }
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(title = "Certificates")
-                Spacer(Modifier.height(10.dp))
-                if (progress.examPassed) {
+            // Nearest unearned certificate, by lessons done (real count).
+            val nextCert = ui.content.programmes
+                .filter { prog ->
+                    Exams.hasSourceCertificate(prog) && prog.lessonIds.isNotEmpty() &&
+                        !Exams.certificateEarned(prog, progress.completedLessons)
+                }
+                .maxByOrNull { prog ->
+                    prog.lessonIds.count { it in progress.completedLessons }
+                        .toFloat() / prog.lessonIds.size
+                }
+            Column {
+                SectionTitle(title = "Certificates · ${certificated.size}")
+                Spacer(Modifier.height(8.dp))
+                certificated.forEach { prog ->
                     CertificateRow(
-                        title = "Good Dog Exam — passed",
-                        body = "Best score ${progress.examBest}%. " +
-                            "${dog.name} and you earned this together."
+                        title = Exams.certificateTitle(prog) ?: prog.title,
+                        body = "Finished"
                     )
                 }
-                completedProgrammes.forEach { prog ->
-                    CertificateRow(
-                        title = "${prog.title} — complete",
-                        body = "Every lesson in the programme finished. " +
-                            "Frame-worthy work."
-                    )
-                }
-                if (!progress.examPassed && completedProgrammes.isEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        DogIllustration(
-                            modifier = Modifier.size(72.dp),
-                            seed = dog.name.hashCode(),
-                            happy = true
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Your first certificate is close",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (progress.examBest > 0) {
-                                    "Best exam score so far: ${progress.examBest}%. " +
-                                        "80% passes — one more try?"
-                                } else {
-                                    "Pass the Good Dog Exam (80%+) or finish a " +
-                                        "programme to earn a certificate."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    PrimaryButton(
-                        text = "Take the Good Dog Exam",
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = PawIconName.Trophy
-                    ) { nav(Route.Exam) }
-                } else if (!progress.examPassed) {
-                    Spacer(Modifier.height(6.dp))
-                    SecondaryButton(
-                        text = "Take the Good Dog Exam",
-                        modifier = Modifier.fillMaxWidth()
-                    ) { nav(Route.Exam) }
-                }
-            }
-        }
-
-        // ---- weight trend ---------------------------------------------------------
-        item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(
-                    title = "Weight trend",
-                    actionText = "Care",
-                    onAction = { nav(Route.Main(Tab.Care)) }
-                )
-                Spacer(Modifier.height(10.dp))
-                if (dogWeights.isEmpty()) {
-                    Text(
-                        text = "No weigh-ins yet. A monthly weight check is one of " +
-                            "the simplest ways to keep ${dog.name} healthy — " +
-                            "add the first one in Care.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    val latest = dogWeights.last()
-                    val first = dogWeights.first()
-                    val change = latest.kg - first.kg
+                if (nextCert != null) {
+                    val done = nextCert.lessonIds.count { it in progress.completedLessons }
+                    Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = String.format("%.1f kg", latest.kg),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            text = Exams.certificateTitle(nextCert) ?: nextCert.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(Modifier.width(10.dp))
                         Text(
-                            text = when {
-                                dogWeights.size < 2 -> "first weigh-in"
-                                change > 0.05 -> String.format("+%.1f kg since %s", change, shortDate(first.epochDay))
-                                change < -0.05 -> String.format("%.1f kg since %s", change, shortDate(first.epochDay))
-                                else -> "steady since ${shortDate(first.epochDay)}"
-                            },
+                            text = "$done/${nextCert.lessonIds.size}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (dogWeights.size >= 2) {
-                        Spacer(Modifier.height(12.dp))
-                        WeightChart(
-                            entries = dogWeights,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp)
-                        )
-                    }
+                    Spacer(Modifier.height(5.dp))
+                    PawProgressBar(progress = done.toFloat() / nextCert.lessonIds.size)
+                }
+                TextButton(onClick = { nav(Route.Exam()) }) {
+                    Text(
+                        if (progress.examBest > 0) {
+                            "Quizzes · ${progress.examBest}%"
+                        } else {
+                            "Quizzes"
+                        }
+                    )
                 }
             }
         }
 
-        // ---- recent walks ------------------------------------------------------------
+        // ---- weight + walks: one line each; charts live in Care / Walk ----
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(
-                    title = "Recent walks",
-                    actionText = "Walk now",
-                    onAction = { nav(Route.Walk) }
-                )
-                Spacer(Modifier.height(10.dp))
-                if (dogWalks.isEmpty()) {
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { nav(Route.Main(Tab.Care)) }
+                        .padding(vertical = 8.dp)
+                ) {
                     Text(
-                        text = "No walks logged yet. Sniffy, unhurried walks are " +
-                            "training too — start one from Tools whenever you're ready.",
+                        text = "Weight",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = dogWeights.lastOrNull()
+                            ?.let { String.format("%.1f kg · %s", it.kg, shortDate(it.epochDay)) }
+                            ?: "—",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    dogWalks.sortedByDescending { it.epochDay }
-                        .take(3)
-                        .forEachIndexed { index, walk ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                PawIcon(
-                                    name = PawIconName.Walk,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = Teal
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${formatDistance(walk.distanceMeters)}  •  " +
-                                            "${walk.seconds / 60} min",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = shortDate(walk.epochDay) +
-                                            if (walk.simulated) "  •  distance estimated" else "",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Text(
-                                    text = "+${walk.points} pts",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            if (index < 2 && index < dogWalks.lastIndex) {
-                                Spacer(Modifier.height(12.dp))
-                            }
-                        }
+                    Spacer(Modifier.width(6.dp))
+                    PawIcon(
+                        PawIconName.ChevronRight,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { nav(Route.Walk) }
+                        .padding(vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "Walks · ${dogWalks.size}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (dogWalks.isEmpty()) {
+                            "—"
+                        } else {
+                            formatDistance(dogWalks.sumOf { it.distanceMeters })
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    PawIcon(
+                        PawIconName.ChevronRight,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -563,6 +505,18 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
 }
 
 @Composable
+private fun DogStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun EarnedStamp(stampId: String) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -570,12 +524,19 @@ private fun EarnedStamp(stampId: String) {
             .width(92.dp)
             .semantics { contentDescription = "Earned stamp: ${prettyStamp(stampId)}" }
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            PawPrint(modifier = Modifier.size(52.dp), color = Amber)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(52.dp)
+                .border(
+                    2.dp, MaterialTheme.colorScheme.primary,
+                    androidx.compose.foundation.shape.CircleShape
+                )
+        ) {
             PawIcon(
                 name = PawIconName.Check,
-                modifier = Modifier.size(20.dp),
-                tint = Color.White
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.primary
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -599,7 +560,7 @@ private fun MilestoneRow(label: String, current: Int, target: Int) {
         PawIcon(
             name = if (done) PawIconName.Check else PawIconName.Target,
             modifier = Modifier.size(22.dp),
-            tint = if (done) Teal
+            tint = if (done) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.width(10.dp))
@@ -607,7 +568,7 @@ private fun MilestoneRow(label: String, current: Int, target: Int) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (done) FontWeight.SemiBold else FontWeight.Normal
+                fontWeight = if (done) FontWeight.Medium else FontWeight.Normal
             )
             Spacer(Modifier.height(4.dp))
             PawProgressBar(
@@ -634,14 +595,14 @@ private fun CertificateRow(title: String, body: String) {
         PawIcon(
             name = PawIconName.Trophy,
             modifier = Modifier.size(32.dp),
-            tint = Amber
+            tint = MaterialTheme.colorScheme.secondary
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = body,
@@ -655,7 +616,7 @@ private fun CertificateRow(title: String, body: String) {
 @Composable
 private fun WeightChart(entries: List<WeightEntry>, modifier: Modifier = Modifier) {
     val lineColor = MaterialTheme.colorScheme.primary
-    val dotColor = Amber
+    val dotColor = MaterialTheme.colorScheme.secondary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     Canvas(
         modifier = modifier.semantics {
@@ -725,7 +686,7 @@ private fun AddDogDialog(
                 OutlinedTextField(
                     value = breed,
                     onValueChange = { breed = it },
-                    label = { Text("Breed (or Mixed)") },
+                    label = { Text("Breed") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -755,7 +716,7 @@ private fun AddDogDialog(
                         )
                     }
                 }
-                Text("Training minutes a day", style = MaterialTheme.typography.titleSmall)
+                Text("Min a day", style = MaterialTheme.typography.titleSmall)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)

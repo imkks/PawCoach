@@ -1,6 +1,8 @@
 package com.krish.pawcoach.platform
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.ToneGenerator
@@ -266,7 +268,7 @@ class MediaEngine {
     companion object {
         private val AUDIO_EXTENSIONS = listOf("mp3", "m4a", "aac", "ogg", "wav")
         private val VIDEO_EXTENSIONS = listOf("mp4", "webm", "mkv", "mov")
-        private val IMAGE_EXTENSIONS = listOf("webp", "jpg", "jpeg", "png")
+        // Image extensions/paths: data/PackImagePaths (single source).
 
         /** Cached generated WAV for [title]; null if it cannot be written. */
         fun placeholderTrackFile(
@@ -309,41 +311,142 @@ class MediaEngine {
             }
         }
 
-        /** Lesson cover image inside an installed pack (`images/lessons/<lessonId>.<ext>`). */
+        /**
+         * Lesson cover inside an installed pack
+         * (`images/lessons/<lessonId>.webp`; 40/40 GoDog covers ship).
+         * Pass [packId] (PackManager.packIdForProgramme) when known so
+         * only that pack is probed. Disk I/O: call off the main thread.
+         */
         fun resolveLessonImage(
             context: Context,
             lessonId: String,
             packId: String? = null
-        ): File? = resolveInPacks(context, packId) { packDir ->
-            IMAGE_EXTENSIONS.firstNotNullOfOrNull { ext ->
-                File(packDir, "images/lessons/$lessonId.$ext").takeIf { it.isFile }
-            }
-        }
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.lessonCover(lessonId), packId
+        )
 
-        /** Step illustration inside an installed pack (`images/steps/<lessonId>_<stepNumber>.<ext>`). */
+        /**
+         * Step illustration (`images/steps/<lessonId>_<n>.webp`;
+         * 131/147 GoDog steps ship one — the rest are fallback-only).
+         */
         fun resolveStepImage(
             context: Context,
             lessonId: String,
             stepNumber: Int,
             packId: String? = null
-        ): File? = resolveInPacks(context, packId) { packDir ->
-            IMAGE_EXTENSIONS.firstNotNullOfOrNull { ext ->
-                File(packDir, "images/steps/${lessonId}_${stepNumber}.$ext").takeIf { it.isFile }
-            }
-        }
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.stepImage(lessonId, stepNumber),
+            packId
+        )
 
-        /** Article or health-library cover inside an installed pack (`images/health/<articleId>.<ext>`). */
+        /**
+         * Article/health cover (`images/health/<articleId>.webp`).
+         * Only the 20 gd-health-* articles have one today; every other
+         * article is fallback-only (PackImagePaths.packIdForArticle).
+         */
         fun resolveArticleImage(
             context: Context,
             articleId: String,
             packId: String? = null
-        ): File? = resolveInPacks(context, packId) { packDir ->
-            IMAGE_EXTENSIONS.firstNotNullOfOrNull { ext ->
-                listOf(
-                    File(packDir, "images/health/$articleId.$ext"),
-                    File(packDir, "images/articles/$articleId.$ext")
-                ).firstOrNull { it.isFile }
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.articleCover(articleId), packId
+        )
+
+        /** Small article cover for list rows (`<articleId>_thumb.webp`). */
+        fun resolveArticleThumb(
+            context: Context,
+            articleId: String,
+            packId: String? = null
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.articleThumb(articleId), packId
+        )
+
+        /** Health topic icon (`images/health/topic_<topic>.webp`). */
+        fun resolveHealthTopicImage(
+            context: Context,
+            topic: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.HEALTH_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.healthTopic(topic), packId
+        )
+
+        /**
+         * Breed photo (`images/breeds/<breedId>.webp`). The breed pack
+         * is still a manifest placeholder, so this resolves null today
+         * and the slot shows its designed fallback — wired and ready
+         * for the day breed-media.all is published, no call-site change.
+         */
+        fun resolveBreedImage(
+            context: Context,
+            breedId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.BREED_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.breedImage(breedId), packId
+        )
+
+        /**
+         * First existing file among [relativeCandidates] in [packId]'s
+         * pack (or any installed pack). Exact path first, then a
+         * case-insensitive match within the same folder, so a pack
+         * built with different filename case still shows its images.
+         */
+        fun resolveImageCandidates(
+            context: Context,
+            relativeCandidates: List<String>,
+            packId: String? = null
+        ): File? {
+            if (relativeCandidates.any { it.contains("..") }) return null
+            return resolveInPacks(context, packId) { packDir ->
+                relativeCandidates.firstNotNullOfOrNull { rel ->
+                    File(packDir, rel).takeIf { it.isFile && it.length() > 0L }
+                } ?: run {
+                    // Case-insensitive fallback: list each candidate's
+                    // folder once and match by lowercase relative path.
+                    val wanted = relativeCandidates.map { it.lowercase() }.toSet()
+                    relativeCandidates.map { it.substringBeforeLast('/', "") }
+                        .distinct()
+                        .firstNotNullOfOrNull { dir ->
+                            val folder = if (dir.isEmpty()) packDir else File(packDir, dir)
+                            folder.listFiles()
+                                ?.firstOrNull { f ->
+                                    f.isFile && f.length() > 0L &&
+                                        ((if (dir.isEmpty()) f.name else "$dir/${f.name}")
+                                            .lowercase() in wanted)
+                                }
+                        }
+                }
             }
+        }
+
+        /**
+         * Decode a pack image downsampled to roughly [maxDimensionPx]
+         * on its long edge. Call off the main thread (the old call
+         * sites decoded full-size inside remember{} during composition).
+         * WebP is native on API 26+ (S23 included); null on any failure
+         * so the slot falls back instead of crashing or going blank.
+         */
+        fun decodeImageFile(file: File, maxDimensionPx: Int = 1080): Bitmap? = try {
+            if (!file.isFile || file.length() == 0L) {
+                null
+            } else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    null
+                } else {
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = com.krish.pawcoach.data.imageSampleSize(
+                            bounds.outWidth, bounds.outHeight, maxDimensionPx
+                        )
+                    }
+                    BitmapFactory.decodeFile(file.absolutePath, options)
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
         }
 
         /** Audio track inside an installed pack (audio/<trackId>.<ext>), or null. */
@@ -377,10 +480,14 @@ class MediaEngine {
             packId: String?,
             finder: (File) -> File?
         ): File? {
+            // Cheap directory listing only. The old path called
+            // installedPacks(), which parsed every meta.json AND walked
+            // every file of every pack to sum sizes (~143 MB) — per
+            // image resolve, on the main thread inside remember{}.
             val dirs = if (packId != null) {
                 listOf(PackManager.packDir(context, packId))
             } else {
-                PackManager.installedPacks(context).map { it.dir }
+                PackManager.installedPackDirs(context)
             }
             return dirs.firstNotNullOfOrNull { dir ->
                 if (dir.isDirectory) finder(dir) else null

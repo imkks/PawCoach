@@ -58,13 +58,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
-import com.krish.pawcoach.ui.components.ChipPill
-import com.krish.pawcoach.ui.components.PawCard
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
-import com.krish.pawcoach.ui.components.SectionTitle
-import com.krish.pawcoach.ui.theme.PawColors
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -195,7 +191,7 @@ fun LessonVideoPlayer(
     ) {
         ScreenHeader(
             title = title,
-            subtitle = if (hasVideo) "Lesson video" else "Video not downloaded yet",
+            subtitle = if (hasVideo) null else "Not downloaded yet",
             onBack = onBack
         )
         LazyColumn(
@@ -208,8 +204,8 @@ fun LessonVideoPlayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(PawColors.TealDeep)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.scrim)
                         .semantics {
                             contentDescription = when {
                                 error != null -> "Video failed to load"
@@ -227,13 +223,13 @@ fun LessonVideoPlayer(
                             PawIcon(
                                 PawIconName.Close,
                                 modifier = Modifier.size(40.dp),
-                                tint = PawColors.AmberBright
+                                tint = MaterialTheme.colorScheme.secondaryContainer
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
                                 text = "This video would not play",
                                 style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 color = Color.White,
                                 textAlign = TextAlign.Center
                             )
@@ -299,7 +295,7 @@ fun LessonVideoPlayer(
                                     modifier = Modifier
                                         .size(76.dp)
                                         .clip(CircleShape)
-                                        .background(PawColors.amberGradient)
+                                        .background(MaterialTheme.colorScheme.primary)
                                         .clickable(role = Role.Button) { togglePlay() }
                                         .semantics { contentDescription = "Play video" },
                                     contentAlignment = Alignment.Center
@@ -307,7 +303,7 @@ fun LessonVideoPlayer(
                                     PawIcon(
                                         PawIconName.Play,
                                         modifier = Modifier.size(36.dp),
-                                        tint = PawColors.Ink
+                                        tint = MaterialTheme.colorScheme.onPrimary
                                     )
                                 }
                             }
@@ -332,17 +328,17 @@ fun LessonVideoPlayer(
                                 happy = true,
                                 modifier = Modifier.size(110.dp)
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             Text(
                                 text = "Video lives in a content pack",
                                 style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 color = Color.White,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Download this course's media pack once from Content packs and the video plays offline forever.",
+                                text = "Download the course pack once, then watch offline.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.85f),
                                 textAlign = TextAlign.Center
@@ -364,15 +360,15 @@ fun LessonVideoPlayer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(PawColors.Ink)
-                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                            .background(MaterialTheme.colorScheme.scrim)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Text(
                             text = if (captionsAvailable) {
                                 activeChapter?.let { "[${it.title}]" }
                                     ?: "[Captions on]"
                             } else {
-                                "[Captions PLACEHOLDER — subtitle track arrives with the language pack]"
+                                "[Captions placeholder — subtitle track arrives with the language pack]"
                             },
                             style = MaterialTheme.typography.bodyLarge,
                             color = Color.White,
@@ -384,7 +380,7 @@ fun LessonVideoPlayer(
             }
 
             item(key = "controls") {
-                PawCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     if (hasVideo && error == null) {
                         Slider(
                             value = positionSec.coerceIn(
@@ -409,15 +405,9 @@ fun LessonVideoPlayer(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                fmtVideoClock(positionSec.roundToInt()),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                if (durationSec > 0) fmtVideoClock(durationSec) else "--:--",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            MetaLine(fmtVideoClock(positionSec.roundToInt()))
+                            MetaLine(
+                                if (durationSec > 0) fmtVideoClock(durationSec) else "--:--"
                             )
                         }
                         Spacer(Modifier.height(12.dp))
@@ -437,108 +427,79 @@ fun LessonVideoPlayer(
                         Spacer(Modifier.height(16.dp))
                     }
 
-                    Text(
-                        text = "Playback speed",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetaLine("Playback speed")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         items(speeds, key = { it }) { option ->
-                            ChipPill(text = "${option}x", selected = speed == option) {
+                            FilterTab(text = "${option}x", selected = speed == option) {
                                 speed = option
                             }
                         }
-                        item(key = "captions-chip") {
-                            ChipPill(
+                        item(key = "captions-tab") {
+                            FilterTab(
                                 text = if (captionsAvailable) "Captions" else "Captions (pack)",
                                 selected = captionsOn
                             ) { captionsOn = !captionsOn }
                         }
                     }
                     if (!captionsAvailable) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Captions ride in the language pack. The toggle above previews the caption bar.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        MetaLine("Captions arrive with the language pack.")
                     }
                 }
             }
 
             if (chapters.isNotEmpty()) {
-                item(key = "chapters-title") { SectionTitle(title = "Chapters") }
+                item(key = "chapters-title") { NotebookHead(title = "Chapters") }
                 items(chapters, key = { "${it.startSec}-${it.title}" }) { chapter ->
                     val isActive = hasVideo && chapter == activeChapter
-                    PawCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = if (hasVideo && error == null) {
-                            {
-                                haptics.performHapticFeedback(
-                                    HapticFeedbackType.TextHandleMove
-                                )
-                                seekTo(chapter.startSec.toFloat())
-                            }
-                        } else null
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isActive) PawColors.AmberSoft
-                                        else MaterialTheme.colorScheme.primaryContainer
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                PawIcon(
-                                    name = if (isActive && playing) {
-                                        PawIconName.Pause
-                                    } else {
-                                        PawIconName.Play
-                                    },
-                                    modifier = Modifier.size(22.dp),
-                                    tint = if (isActive) PawColors.AmberDeep
-                                    else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Spacer(Modifier.width(14.dp))
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable(
+                                    enabled = hasVideo && error == null,
+                                    role = Role.Button
+                                ) {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove
+                                    )
+                                    seekTo(chapter.startSec.toFloat())
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PawIcon(
+                                name = if (isActive && playing) {
+                                    PawIconName.Pause
+                                } else {
+                                    PawIconName.Play
+                                },
+                                modifier = Modifier.size(20.dp),
+                                tint = if (isActive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = chapter.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = buildString {
+                                MetaLine(
+                                    buildString {
                                         append(fmtVideoClock(chapter.startSec))
-                                        if (isActive) append("  •  Playing now")
-                                        if (!hasVideo) append("  •  In the video pack")
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        if (isActive) append(" · playing now")
+                                        if (!hasVideo) append(" · in the video pack")
+                                    }
                                 )
                             }
-                            if (isActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(PawColors.AmberSoft)
-                                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "NOW",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = PawColors.AmberDeep
-                                    )
-                                }
-                            }
                         }
+                        NotebookRule()
                     }
                 }
             }
@@ -554,16 +515,16 @@ fun LessonVideoPlayer(
                         completed = true
                         onComplete()
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .border(
                                 1.dp,
                                 MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(14.dp)
+                                RoundedCornerShape(10.dp)
                             )
                             .clickable(role = Role.Button, onClick = onBack)
                             .padding(horizontal = 16.dp),
@@ -579,7 +540,7 @@ fun LessonVideoPlayer(
                         Text(
                             text = "Back to lesson steps",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }

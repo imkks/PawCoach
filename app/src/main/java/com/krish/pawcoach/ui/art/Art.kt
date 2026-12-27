@@ -800,10 +800,42 @@ fun DogAvatar(
                     text = initial,
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
+    }
+}
+
+/**
+ * Designed fallback for an image slot whose pack image has not arrived
+ * (or never will — Woofz lessons, most articles, breeds today). The
+ * slot is never empty or broken: biscuit paper, the seeded dog, done.
+ * No spinner, no "downloading" text, no download button — when the
+ * pack lands, PackImage swaps the real image in over this.
+ * Size comes from the caller's modifier, exactly like the real image.
+ */
+@Composable
+fun PackImageFallback(
+    modifier: Modifier = Modifier,
+    seed: Int = 0,
+    contentDescription: String? = null
+) {
+    Box(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .semantics {
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        DogIllustration(
+            seed = seed,
+            happy = true,
+            modifier = Modifier.fillMaxSize(0.72f)
+        )
     }
 }
 
@@ -994,7 +1026,7 @@ fun StreakFlame(
         Text(
             text = streak.coerceAtLeast(0).toString(),
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Medium,
             color = if (lit) PawColors.AmberDeep else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

@@ -358,6 +358,151 @@ fun formatBytes(bytes: Long): String {
            else "%.1f %s".format(value, unit)
 }
 
+// ------------------------------------------------------- pack images ----
+/**
+ * Canonical image layout inside a downloaded pack zip (v5 Lane 2).
+ *
+ * Verified 2026-12-27 against the live CDN packs (all 10 downloaded,
+ * SHA-256 matched the bundled manifest): the builder
+ * (tools/build_cloudflare_packs.py) writes exactly these paths, and the
+ * ids are the core-pack ids verbatim, case included —
+ *   images/lessons/<lessonId>.webp          40/40 GoDog lesson covers
+ *   images/steps/<lessonId>_<n>.webp        131/147 GoDog step images
+ *   images/health/<articleId>.webp          20/122 article covers
+ *   images/health/<articleId>_thumb.webp    same 20, small
+ *   images/health/topic_<topic>.webp        ticks / vaccination / worms
+ * So "images don't come" was never a path/case mismatch: images were
+ * bundled inside 8–30 MB video packs (health last, after ~143 MB),
+ * resolved once inside remember{} with no pack-ready signal, and most
+ * slots (lesson covers, breeds, 102 articles) had no image or no call
+ * site at all. These helpers are the single source of truth so the
+ * resolver, the composable and the tests cannot drift apart again.
+ * Pure Kotlin/JVM, like the rest of this file.
+ */
+object PackImagePaths {
+
+    /** Pack that carries the health article covers + topic icons. */
+    const val HEALTH_PACK_ID = "health-media.all"
+
+    /** Future breed-photo pack (placeholder in the manifest today). */
+    const val BREED_PACK_ID = "breed-media.all"
+
+    /** Extensions in preference order; packs ship WebP (API 26+ safe). */
+    val EXTENSIONS = listOf("webp", "jpg", "jpeg", "png")
+
+    private fun candidates(dir: String, baseName: String): List<String> =
+        EXTENSIONS.map { "$dir/$baseName.$it" }
+
+    /** Lesson cover, e.g. images/lessons/gd-lesson-lesson_sit.webp */
+    fun lessonCover(lessonId: String): List<String> =
+        candidates("images/lessons", lessonId)
+
+    /** Step illustration (1-based), e.g. images/steps/gd-lesson-lesson_sit_2.webp */
+    fun stepImage(lessonId: String, stepNumber: Int): List<String> =
+        candidates("images/steps", "${lessonId}_$stepNumber")
+
+    /** Article cover. Health covers live in health/; theory in articles/. */
+    fun articleCover(articleId: String): List<String> =
+        candidates("images/health", articleId) +
+            candidates("images/articles", articleId)
+
+    /** Small article cover for list rows (health pack ships _thumb). */
+    fun articleThumb(articleId: String): List<String> =
+        candidates("images/health", "${articleId}_thumb") +
+            candidates("images/articles", "${articleId}_thumb") +
+            articleCover(articleId)
+
+    /** Health topic icon, e.g. images/health/topic_vaccination.webp */
+    fun healthTopic(topic: String): List<String> =
+        candidates("images/health", "topic_${topic.trim().lowercase()}")
+
+    /** Breed photo (layout reserved for breed-media.all when published). */
+    fun breedImage(breedId: String): List<String> =
+        candidates("images/breeds", breedId)
+
+    /**
+     * Which pack carries this article's cover, or null when no published
+     * pack can ever supply one (Woofz / GoDog theory articles today).
+     * Null means: designed fallback forever, never boost, never wait.
+     */
+    fun packIdForArticle(articleId: String): String? =
+        if (articleId.startsWith("gd-health-")) HEALTH_PACK_ID else null
+
+    /**
+     * Pick the first candidate that exists in [existingRelativePaths].
+     * Exact (case-sensitive) match wins; a case-insensitive match is the
+     * fallback so a future pack built on a case-insensitive filesystem
+     * still resolves instead of showing a blank slot.
+     */
+    fun matchCandidate(
+        candidates: List<String>,
+        existingRelativePaths: Collection<String>
+    ): String? {
+        val existing = existingRelativePaths.toSet()
+        candidates.firstOrNull { it in existing }?.let { return it }
+        val byLowercase = existing.associateBy { it.lowercase() }
+        return candidates.firstNotNullOfOrNull { byLowercase[it.lowercase()] }
+    }
+
+    /**
+     * True for a published pack whose payload is images only (no video):
+     * health-media.all today. These are tiny and make the whole UI look
+     * alive, so the queue fronts them (see AutoDownloadPlanner).
+     */
+    fun isImageOnlyPack(entry: PackManifestEntry): Boolean {
+        if (entry.isBundled || entry.isPlaceholder) return false
+        val media = entry.mediaTypes.lowercase()
+        val type = entry.contentType.lowercase()
+        return ("webp" in media || "image" in media || "illustration" in media) &&
+            "mp4" !in media && "video" !in media && "video" !in type
+    }
+}
+
+/** What an image slot should show right now. Never "empty". */
+enum class ImageSlotState {
+    /** Real image file is on the phone: show it. */
+    READY,
+
+    /** Its pack is still arriving: designed fallback + boost the pack. */
+    ARRIVING,
+
+    /** No pack will ever supply this image: designed fallback, no wait. */
+    FALLBACK_ONLY
+}
+
+/**
+ * Fallback decision for one image slot. [hasPack] = a published pack
+ * carries this image; [packInstalled] = that pack is already on disk
+ * (so a missing file means the source never had this image — e.g. the
+ * 16 GoDog steps with no illustration — and waiting cannot help).
+ */
+fun imageSlotState(
+    hasImageFile: Boolean,
+    hasPack: Boolean,
+    packInstalled: Boolean
+): ImageSlotState = when {
+    hasImageFile -> ImageSlotState.READY
+    hasPack && !packInstalled -> ImageSlotState.ARRIVING
+    else -> ImageSlotState.FALLBACK_ONLY
+}
+
+/**
+ * BitmapFactory inSampleSize (power of two) so decoding a pack image
+ * never allocates more than roughly [maxDimensionPx] on its long edge.
+ * Pack WebPs are already ≤960px, but a future pack must not be able to
+ * OOM a list row by shipping a 4000px cover.
+ */
+fun imageSampleSize(widthPx: Int, heightPx: Int, maxDimensionPx: Int): Int {
+    if (widthPx <= 0 || heightPx <= 0 || maxDimensionPx <= 0) return 1
+    // Decoded long edge lands within ~1.5x of the slot: sharp on a
+    // high-density phone, never a full-size allocation for a thumbnail.
+    var sample = 1
+    while (maxOf(widthPx, heightPx) / sample > maxDimensionPx * 3 / 2) {
+        sample *= 2
+    }
+    return sample
+}
+
 // --------------------------------------------------------- mini JSON ------
 /** Minimal JSON parser (objects/arrays/strings/numbers/bools/null). */
 internal object MiniJson {

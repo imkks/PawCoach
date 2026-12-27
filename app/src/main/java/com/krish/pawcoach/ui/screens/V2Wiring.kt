@@ -16,7 +16,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.krish.pawcoach.PawViewModel
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.krish.pawcoach.data.CommandItem
 import com.krish.pawcoach.data.InsightsV2
+import com.krish.pawcoach.data.SearchFilters
+import com.krish.pawcoach.data.SearchItemType
 import com.krish.pawcoach.data.SearchV2
 import com.krish.pawcoach.platform.FeatureFlags
 import com.krish.pawcoach.platform.MediaEngine
@@ -142,35 +154,140 @@ fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
     )
 }
 
+/**
+ * Command how-to dialog: commands have no detail route, so search and
+ * collection results open the same how-to Train shows instead of dead-ending.
+ */
+@Composable
+private fun CommandHowToDialog(
+    command: CommandItem?,
+    isFavourite: Boolean = false,
+    onToggleFavourite: (() -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    if (command == null) return
+    // Save parity with the Train command dialog: a command found via
+    // Search/Collections could not be saved from where it was found.
+    val dismiss: (@Composable () -> Unit)? = onToggleFavourite?.let { toggle ->
+        {
+            TextButton(onClick = toggle) {
+                Text(if (isFavourite) "Saved" else "Save")
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(command.name) },
+        text = {
+            Column {
+                Text(
+                    listOf(command.level, "${command.minutes} min")
+                        .filter { it.isNotBlank() }.joinToString("  •  "),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(command.how, style = MaterialTheme.typography.bodyLarge)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Got it") }
+        },
+        dismissButton = dismiss
+    )
+}
+
+/**
+ * Open a search/collection result only if it still resolves in the
+ * loaded pack. Unknown kinds used to push a second Search route on top
+ * of Search (swallowed by the duplicate guard = dead tap) or do
+ * nothing at all; a stale command id opened no dialog. Both now fail
+ * visibly instead of silently.
+ */
+private fun openCatalogueResult(
+    content: com.krish.pawcoach.data.ContentPack,
+    kind: String,
+    id: String,
+    nav: (Route) -> Unit,
+    onCommand: (CommandItem) -> Unit,
+    onMissing: () -> Unit
+) {
+    when (kind.lowercase()) {
+        "programme" ->
+            if (content.programme(id) != null) nav(Route.ProgrammeDetail(id)) else onMissing()
+        "lesson" ->
+            if (content.lesson(id) != null) nav(Route.Session(id)) else onMissing()
+        "command" ->
+            content.commands.firstOrNull { it.id == id }?.let(onCommand) ?: onMissing()
+        "article" ->
+            if (content.article(id) != null) nav(Route.ArticleDetail(id)) else onMissing()
+        "breed" ->
+            if (content.breed(id) != null) nav(Route.BreedDetail(id)) else onMissing()
+        "solver" ->
+            if (content.solver(id) != null) nav(Route.SolverDetail(id)) else onMissing()
+        else -> onMissing()
+    }
+}
+
 @Composable
 fun CatalogueSearchRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
-    val items = remember(ui.content) {
-        // Real catalogue via SearchV2 browse mode (blank query), capped for UI.
-        SearchV2.searchCatalogue(ui.content, "", limit = 400).map { r ->
-            SearchItemUi(r.id, r.type.name.lowercase().replaceFirstChar { it.uppercase() }, r.title, r.subtitle, r.category, r.premium)
-        }
-    }
+    // Full-catalogue index built once per pack; every keystroke queries all
+    // of it (no 400-row cap, bucket lessons included, empty/bucket
+    // programmes excluded). See SearchV2.CatalogueIndex.
+    val index = remember(ui.content) { SearchV2.index(ui.content) }
+    var selectedCommand by remember { mutableStateOf<CommandItem?>(null) }
+    val context = LocalContext.current
     CatalogueSearchScreen(
         onOpenResult = { kind, id ->
-            when (kind.lowercase()) {
-                "programme" -> nav(Route.ProgrammeDetail(id))
-                "lesson" -> nav(Route.Session(id))
-                "article" -> nav(Route.ArticleDetail(id))
-                "breed" -> nav(Route.BreedDetail(id))
-                "solver" -> nav(Route.SolverDetail(id))
-                else -> nav(Route.Search)
-            }
+            openCatalogueResult(
+                ui.content, kind, id, nav,
+                onCommand = { selectedCommand = it },
+                onMissing = {
+                    Toast.makeText(context, "That item is no longer in the pack", Toast.LENGTH_SHORT).show()
+                }
+            )
         },
         onBack = back,
-        sampleResults = items
+        sampleResults = emptyList(),
+        resultsFor = { query, kind ->
+            val type = kind?.let { name ->
+                SearchItemType.entries.firstOrNull {
+                    it.name.equals(name, ignoreCase = true)
+                }
+            }
+            index.search(
+                query,
+                SearchFilters(types = if (type == null) emptySet() else setOf(type)),
+                limit = Int.MAX_VALUE
+            ).map { r ->
+                SearchItemUi(
+                    id = r.id,
+                    kind = r.type.name.lowercase().replaceFirstChar { it.uppercase() },
+                    title = r.title,
+                    subtitle = r.subtitle,
+                    meta = r.category,
+                    premium = r.premium,
+                    note = r.note
+                )
+            }
+        }
     )
+    CommandHowToDialog(
+        selectedCommand,
+        isFavourite = selectedCommand?.id in ui.user.activeProgress().favourites,
+        onToggleFavourite = selectedCommand?.let { command ->
+            { vm.toggleFavourite(command.id) }
+        }
+    ) { selectedCommand = null }
 }
 
 @Composable
 fun CollectionsRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val progress = ui.user.activeProgress()
+    var selectedCommand by remember { mutableStateOf<CommandItem?>(null) }
+    val context = LocalContext.current
     val collections = remember(ui.content) {
         SearchV2.collections().map { def ->
             CollectionUi(def.id, def.title, def.description, SearchV2.resolveCollection(ui.content, def, 50).size)
@@ -184,19 +301,30 @@ fun CollectionsRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     CollectionsScreen(
         collections = collections,
         favourites = favourites,
+        // NOTE: a collection tap still lands on generic Search and loses
+        // the collection (Route.Search carries no collection id, and
+        // Collections itself currently has no entry door). Documented
+        // for the coordinator in v5-lanes/1-navigation.md.
         onOpenCollection = { nav(Route.Search) },
         onOpenFavourite = { kind, id ->
-            when (kind.lowercase()) {
-                "programme" -> nav(Route.ProgrammeDetail(id))
-                "lesson" -> nav(Route.Session(id))
-                "article" -> nav(Route.ArticleDetail(id))
-                "breed" -> nav(Route.BreedDetail(id))
-                "solver" -> nav(Route.SolverDetail(id))
-            }
+            openCatalogueResult(
+                ui.content, kind, id, nav,
+                onCommand = { selectedCommand = it },
+                onMissing = {
+                    Toast.makeText(context, "That item is no longer in the pack", Toast.LENGTH_SHORT).show()
+                }
+            )
         },
         onRemoveFavourite = { vm.toggleFavourite(it) },
         onBack = back
     )
+    CommandHowToDialog(
+        selectedCommand,
+        isFavourite = selectedCommand?.id in progress.favourites,
+        onToggleFavourite = selectedCommand?.let { command ->
+            { vm.toggleFavourite(command.id) }
+        }
+    ) { selectedCommand = null }
 }
 
 @Composable
@@ -206,7 +334,19 @@ fun PuppyCalendarRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit)
     PuppyCalendarScreen(
         currentWeek = 10,
         dogName = dog?.name ?: "Your puppy",
-        onOpenLesson = { nav(Route.Main(com.krish.pawcoach.ui.Tab.Train)) },
+        // Was nav(Main(Train)): the calendar's fake "puppy-week-N" id was
+        // ignored and the whole stack was cleared to the Train tab top,
+        // losing the owner's place and never opening a lesson. Open the
+        // real Puppy course instead; its Continue button is the lesson.
+        // (No week->lesson mapping exists in the source content, so none
+        // is invented here.)
+        onOpenLesson = {
+            if (ui.content.programme(com.krish.pawcoach.data.CurriculumPath.PUPPY) != null) {
+                nav(Route.ProgrammeDetail(com.krish.pawcoach.data.CurriculumPath.PUPPY))
+            } else {
+                nav(Route.Main(com.krish.pawcoach.ui.Tab.Train))
+            }
+        },
         onBack = back
     )
 }
@@ -333,6 +473,7 @@ fun WellnessTrendsRoute(vm: PawViewModel, back: () -> Unit) {
 fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, back: () -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lesson = ui.content.lesson(lessonId)
     val matchingPackId = remember(lesson?.programmeId) {
         lesson?.programmeId?.let { PackManager.packIdForProgramme(it) }
@@ -357,26 +498,54 @@ fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, b
     LessonVideoPlayer(
         title = lesson?.title ?: "Lesson video",
         videoUri = videoFile?.let { android.net.Uri.fromFile(it).toString() },
-        chapters = (lesson?.steps?.mapIndexed { i, s -> ChapterUi(s.title.ifBlank { "Step ${i + 1}" }, i * 20) }
-            ?: v2PlaceholderChapters()),
+        // No fabricated chapter timestamps: GoDog step seek keys
+        // (animationStart/EndKey) were dropped in conversion, so there is
+        // nothing truthful to seek with yet. Empty = no chapter list.
+        chapters = emptyList(),
         captionsAvailable = false,
         onBack = back,
-        onComplete = { vm.completeLesson(lessonId, "just right"); back() },
+        // Mark-complete from the player: placeholder/unknown lessons
+        // complete nothing (completeLesson also guards), and Back
+        // returns to the Session. Note the Session is recreated fresh
+        // on return (only the top route is composed), so it does not
+        // show the celebration — documented for Session/VideoPlayer.
+        onComplete = {
+            if (lesson != null &&
+                !com.krish.pawcoach.data.PlaceholderLessons.isPlaceholder(lesson)
+            ) {
+                vm.completeLesson(lessonId, "just right")
+            }
+            back()
+        },
         onDownloadPack = {
-            if (packEntry != null && !packEntry.isPlaceholder && FeatureFlags.isCdnConfigured(context)) {
-                if (activeWork == null) {
-                    PackManager.enqueuePack(context, packEntry)
-                    Toast.makeText(
-                        context,
-                        "Downloading ${packEntry.name} (${packEntry.estSizeMb?.roundToInt() ?: 0} MB)… video will appear automatically when ready",
-                        Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    val pctText = if (downloadProgress in 0..100) "$downloadProgress%" else "in progress"
-                    Toast.makeText(context, "Download already $pctText…", Toast.LENGTH_SHORT).show()
+            // Auto-download only (v4): boost this lesson's pack in the
+            // background queue. The old fallback pushed the manual
+            // PackManager screen for Woofz lessons with no video pack,
+            // contradicting "never manually download" and stranding the
+            // owner in a pack list with nothing to do for this lesson.
+            val packId = matchingPackId
+            if (packId != null && packEntry != null && !packEntry.isPlaceholder &&
+                FeatureFlags.isCdnConfigured(context)
+            ) {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        com.krish.pawcoach.platform.AutoDownloads.boost(context, packId)
+                    }
                 }
+                val pctText = if (activeWork != null && downloadProgress in 0..100) {
+                    " ($downloadProgress%)"
+                } else ""
+                Toast.makeText(
+                    context,
+                    "Video downloading automatically$pctText — it will appear here when ready",
+                    Toast.LENGTH_LONG
+                ).show()
             } else {
-                nav(Route.PackManager)
+                Toast.makeText(
+                    context,
+                    "No video pack for this lesson — the steps work offline now",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         },
         onPip = { }

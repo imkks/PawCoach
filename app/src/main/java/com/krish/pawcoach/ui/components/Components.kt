@@ -73,7 +73,6 @@ import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.platform.PackReady
 import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogIllustration
-import com.krish.pawcoach.ui.art.DogMood
 import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PackImageFallback
 import com.krish.pawcoach.ui.art.PawIcon
@@ -724,7 +723,14 @@ fun LockBadge(premium: Boolean) {
     }
 }
 
-/** Empty state: the dog, one headline, one line, one next step. */
+/**
+ * Empty state: the dog, one headline, one line, one next step.
+ * The dog reads the state it is in — a ribbon and a grin for
+ * "Course complete", a magnifier for a search miss, a heart for
+ * no favourites, a camera for no moments — instead of the same
+ * resting dog under every headline. Mood/motif derive from the
+ * title and body the call site already wrote; no call-site change.
+ */
 @Composable
 fun EmptyState(
     title: String,
@@ -742,8 +748,8 @@ fun EmptyState(
     ) {
         DogIllustration(
             seed = artSeedFor(title),
-            mood = DogMood.Resting,
             context = ArtContext.Empty,
+            title = "$title. $body",
             modifier = Modifier.size(128.dp)
         )
         Spacer(modifier = Modifier.height(PawSpacing.lg))

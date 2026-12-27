@@ -78,7 +78,13 @@ enum class DogMood { Joyful, Focused, Calm, Serious, Resting }
 enum class ArtContext { Lesson, Solver, Breed, Course, Article, Health, Celebration, Empty, Profile }
 
 /** One subject glyph in the backdrop corner. None = the dog is the subject. */
-enum class ArtMotif { None, Sound, Door, Leash, Bowl, Ball, Moon, Heart, Shield, PawTrail, Book, Target }
+enum class ArtMotif {
+    None, Sound, Door, Leash, Bowl, Ball, Moon, Heart, Shield, PawTrail, Book, Target,
+    // Lane E: the subjects Lane D's twelve glyphs could not say — grooming
+    // articles wore a book, certificates wore a book, chewing wore a bowl,
+    // humping wore nothing, and every empty state wore the same moonless dog.
+    Brush, Ribbon, House, Hand, Friends, Bone, Cross, Search, Chart, Camera, Box
+}
 
 /** Stable, well-spread seed for an id/title (hashCode clusters by prefix). */
 fun artSeedFor(key: String): Int {
@@ -100,19 +106,37 @@ private fun String.hasAny(vararg words: String): Boolean = words.any { contains(
 fun artMoodFor(text: String, context: ArtContext = ArtContext.Lesson): DogMood {
     val t = text.lowercase()
     return when {
+        // A tick-bite article is health reading, not a biting solver:
+        // the word "bite" must not put a worried dog on vaccination.
+        (context == ArtContext.Health ||
+            (context == ArtContext.Article &&
+                t.hasAny("vaccin", "tick", "flea", "worm", "deworm", "vet"))) &&
+            !t.hasAny("aggress", "biting") -> DogMood.Calm
         t.hasAny(
             "biting", "bite", "nip", "mouthing", "aggress", "growl", "snap", "guard",
             "reactiv", "fear", "anxiet", "anxious", "separation", "home alone",
             "territorial", "safety", "emergency"
         ) -> DogMood.Serious
-        t.hasAny("sleep", "settle", "rest", "relax", "calm", "quiet", "crate") ->
+        // "Calm" in a title is the goal state with eyes open ("Calm at
+        // the Front Door"), not sleep — it lives in the Calm list below.
+        t.hasAny("sleep", "settle", "rest", "relax", "quiet", "crate", "massage") ->
             DogMood.Resting
         t.hasAny(
             "bark", "pull", "jump", "chew", "steal", "toilet", "potty",
             "accident", "dig", "hump", "health", "vet", "pain", "sick",
-            "vaccin", "tick", "worm", "feeding", "food"
+            "vaccin", "tick", "worm", "feeding", "food", "calm", "muzzle",
+            "groom", "brush", "bath", "hygiene"
         ) -> DogMood.Calm
-        t.hasAny("trick", "game", "play", "fetch", "celebrat") -> DogMood.Joyful
+        t.hasAny(
+            "trick", "game", "play", "fetch", "celebrat", "complete",
+            "meet your dog", "welcome", "puppy", "social", "bonding",
+            "love", "circus", "frisbee"
+        ) -> DogMood.Joyful
+        // Looking-for-it states: search misses, quizzes, hand signals.
+        t.hasAny(
+            "search", "matches", "not found", "quiz", "exam",
+            "certificate", "hand signal", "deaf"
+        ) -> DogMood.Focused
         else -> when (context) {
             ArtContext.Solver, ArtContext.Health -> DogMood.Calm
             ArtContext.Celebration, ArtContext.Profile -> DogMood.Joyful
@@ -122,26 +146,80 @@ fun artMoodFor(text: String, context: ArtContext = ArtContext.Lesson): DogMood {
     }
 }
 
-/** Subject glyph from the same words; breed/profile need none. */
+/**
+ * Subject glyph from the same words; breed/profile need none.
+ * Order is the specificity: doorbell before barking (the door is the
+ * trigger), home-alone before anxiety (the moon, not a shield), health
+ * before bite ("tick bites" is a cross), barking before reactivity
+ * (sound arcs say which reactivity), chewing before food (a bone).
+ */
 fun artMotifFor(text: String, context: ArtContext = ArtContext.Lesson): ArtMotif {
     val t = text.lowercase()
     return when {
-        t.hasAny("biting", "bite", "nip", "aggress", "growl", "guard", "reactiv", "fear", "anxiet", "safety") ->
-            ArtMotif.Shield
-        t.hasAny("bark", "doorbell", "noise", "sound") -> ArtMotif.Sound
-        t.hasAny("door", "visitor", "guest") -> ArtMotif.Door
+        // " door", not "door": "Take it Outdoors" is a pulling solver.
+        t.hasAny("doorbell", " door", "visitor", "guest") -> ArtMotif.Door
+        t.hasAny(
+            "separation", "home alone", "crate", "sleep", "settle",
+            "relax", "massage", "quiet"
+        ) -> ArtMotif.Moon
+        t.hasAny("vaccin", "tick", "flea", "worm", "deworm", "vet", "health") ->
+            ArtMotif.Cross
+        t.hasAny(
+            "biting", "bite", "nip", "mouthing", "aggress", "growl", "snap",
+            "guard", "muzzle", "safety", "safe", "emergency"
+        ) -> ArtMotif.Shield
+        t.hasAny("bark", "whistle", "audio", "music", "noise", "sound") ->
+            ArtMotif.Sound
+        t.hasAny("reactiv", "fear", "anxiet", "territorial") -> ArtMotif.Shield
         t.hasAny("leash", "pull", "walk", "heel") -> ArtMotif.Leash
-        t.hasAny("food", "feed", "treat", "bowl", "steal", "chew", "nutrition") -> ArtMotif.Bowl
-        t.hasAny("jump", "ball", "fetch", "play", "trick", "game") -> ArtMotif.Ball
-        t.hasAny("sleep", "settle", "calm", "separation", "home alone", "crate", "quiet") ->
-            ArtMotif.Moon
-        t.hasAny("toilet", "potty", "accident") -> ArtMotif.PawTrail
-        t.hasAny("health", "vet", "care", "vaccin", "tick", "worm", "heart") -> ArtMotif.Heart
-        t.hasAny("name", "focus", "attention", "look", "recall", "come") -> ArtMotif.Target
+        t.hasAny("chew", "bone") -> ArtMotif.Bone
+        t.hasAny(
+            "food", "feed", "treat", "bowl", "steal", "nutrition",
+            "beggar", "begging"
+        ) -> ArtMotif.Bowl
+        t.hasAny("groom", "brush", "bath", "hygiene", "nail", "coat") ->
+            ArtMotif.Brush
+        t.hasAny("certificate", "exam", "quiz", "graduate", "complete") ->
+            ArtMotif.Ribbon
+        t.hasAny("hand signal", "signals", "deaf", "touch", "high five") ->
+            ArtMotif.Hand
+        t.hasAny(
+            "adopt", "first days", "new dog", "welcome", "intro",
+            "home preparation", "house"
+        ) -> ArtMotif.House
+        t.hasAny("social", "introduce", "friends", "children", "playdate") ->
+            ArtMotif.Friends
+        t.hasAny(
+            "love", "bonding", "licking", "kiss", "hug", "trust", "emotions",
+            "good dog", "favourite",
+            "favorite", "heart", "meet your dog", "no dog"
+        ) -> ArtMotif.Heart
+        t.hasAny(
+            "fetch", "frisbee", "trick", "circus", "spin", "roll over",
+            "bow", "game", "play", "ball"
+        ) -> ArtMotif.Ball
+        t.hasAny(
+            "search", "matches", "not found", "nothing", "find it", "signs",
+            "hide", "sniff", "nose"
+        ) -> ArtMotif.Search
+        t.hasAny("trend", "weight", "progress", "chart") -> ArtMotif.Chart
+        t.hasAny("moment", "photo", "camera") -> ArtMotif.Camera
+        t.hasAny("pack", "collection", "download", "import") -> ArtMotif.Box
+        t.hasAny(
+            "name", "focus", "attention", "look", "recall", "come",
+            "sit", "stay", "down", "wait", "place", "hump",
+            "jumping up", "jump up", "target", "leave it", "drop it", "plan", "stage"
+        ) -> ArtMotif.Target
+        t.hasAny("entries", "journal", "log above", "tips", "rules") -> ArtMotif.Book
+        t.hasAny(
+            "toilet", "potty", "accident", "transport", "travel",
+            "swim", "forest", "ride"
+        ) -> ArtMotif.PawTrail
         context == ArtContext.Article -> ArtMotif.Book
-        context == ArtContext.Health -> ArtMotif.Heart
+        context == ArtContext.Health -> ArtMotif.Cross
         context == ArtContext.Course -> ArtMotif.Target
         context == ArtContext.Lesson -> ArtMotif.PawTrail
+        context == ArtContext.Empty -> ArtMotif.PawTrail
         else -> ArtMotif.None
     }
 }
@@ -591,31 +669,93 @@ private val Coats = listOf(
 /** Coat/ear/snout a breed name implies, so a husky never wears a pug. */
 private data class BreedLook(
     val coat: Int, val earStyle: Int, // 0 floppy, 1 pointy, 2 round
-    val snout: Float = 1f, val headWidth: Float = 1f, val spots: Boolean = false
+    val snout: Float = 1f, val headWidth: Float = 1f, val spots: Boolean = false,
+    // The traits that make a breed read at thumbnail size: a spitz mane,
+    // a schnauzer beard, a shar-pei's forehead wrinkles.
+    val mane: Boolean = false, val beard: Boolean = false, val wrinkle: Boolean = false
 )
 
+/**
+ * Breed-true look from the name alone (815 breeds in the pack, most of
+ * them mixes). Specific before generic: a Labrador Retriever is not a
+ * golden, an Afghan Hound is a sighthound before it is a hound, and
+ * "Dobermann"/"St. Bernard" spellings in the data must still match.
+ * Mixed/Other returns null — a seeded individual, honestly not a breed.
+ */
 private fun breedLookFor(name: String): BreedLook? {
     val n = name.lowercase()
     return when {
         n.hasAny("dalmatian") -> BreedLook(2, 0, spots = true)
-        n.hasAny("husky", "malamute", "samoyed") -> BreedLook(3, 1)
-        n.hasAny("german shepherd", "doberman", "rottweiler", "border collie", "collie") ->
-            BreedLook(4, 1, snout = 1.15f)
-        n.hasAny("poodle", "bichon", "pomeranian", "maltese") -> BreedLook(2, 2, snout = 0.85f)
-        n.hasAny("pug", "bulldog", "bully", "boxer", "boston") ->
-            BreedLook(5, 2, snout = 0.55f, headWidth = 1.18f)
-        n.hasAny("dachshund", "corgi", "basset", "beagle", "cocker", "spaniel", "setter") ->
-            BreedLook(9, 0, snout = 1.1f)
-        n.hasAny("golden", "retriever") -> BreedLook(0, 0)
+        // Sighthounds: narrow head, long snout, folded ears.
+        n.hasAny(
+            "greyhound", "whippet", "saluki", "borzoi", "afghan hound",
+            "ibizan", "pharaoh", "azawakh", "sloughi", "deerhound",
+            "wolfhound", "lurcher"
+        ) -> BreedLook(8, 2, snout = 1.35f, headWidth = 0.82f)
+        // Spitz manes.
+        n.hasAny("chow") -> BreedLook(5, 1, mane = true)
+        n.hasAny(
+            "samoyed", "pomeranian", "keeshond", "spitz", "eskimo",
+            "eurasier", "volpino"
+        ) -> BreedLook(2, 1, snout = 0.85f, mane = true)
+        n.hasAny("old english sheepdog") -> BreedLook(3, 0, mane = true)
+        // Flat faces with wrinkles.
+        n.hasAny("shar-pei", "shar pei", "sharpei") ->
+            BreedLook(6, 2, snout = 0.6f, headWidth = 1.15f, wrinkle = true)
+        n.hasAny("pug", "bulldog", "bully", "boxer", "boston", "frenchton") ->
+            BreedLook(5, 2, snout = 0.55f, headWidth = 1.18f, wrinkle = true)
+        n.hasAny("bloodhound") ->
+            BreedLook(1, 0, snout = 1.15f, headWidth = 1.1f, wrinkle = true)
+        n.hasAny("basenji") -> BreedLook(5, 1, snout = 0.9f, wrinkle = true)
+        // Beards.
+        n.hasAny(
+            "schnauzer", "scottish terrier", "scottie", "westie",
+            "west highland", "cairn", "airedale", "griffon",
+            "wirehaired", "wire-haired", "wire haired"
+        ) -> BreedLook(3, 1, snout = 1.05f, beard = true)
+        n.hasAny("husky", "malamute", "laika", "elkhound", "klee") ->
+            BreedLook(3, 1)
+        n.hasAny("corgi") -> BreedLook(5, 1, snout = 0.95f, headWidth = 1.05f)
+        n.hasAny(
+            "shepherd", "sheepdog", "malinois", "kelpie", "cattle dog",
+            "heeler", "collie"
+        ) -> BreedLook(4, 1, snout = 1.12f)
+        n.hasAny("shiba", "akita", "jindo", "kishu", "shikoku", "hokkaido") ->
+            BreedLook(5, 1)
+        n.hasAny("jack russell", "parson russell", "russell terrier") ->
+            BreedLook(2, 1, snout = 0.95f)
+        // Soft small coats and doodle mixes.
+        n.hasAny(
+            "doodle", "poodle", "bichon", "maltese", "havanese", "shih",
+            "lhasa", "coton", "bolonka", "lowchen", "cockapoo", "cavapoo"
+        ) -> BreedLook(2, 0, snout = 0.85f)
+        // Retrievers, in the order the data spells them.
         n.hasAny("black lab") -> BreedLook(4, 0)
-        n.hasAny("labrador") -> BreedLook(1, 0)
-        n.hasAny("shiba", "akita", "chow") -> BreedLook(5, 1)
-        n.hasAny("terrier", "schnauzer", "pinscher") -> BreedLook(3, 1, snout = 1.1f)
-        n.hasAny("hound", "pointer", "vizsla", "weimaraner") -> BreedLook(1, 0, snout = 1.15f)
-        n.hasAny("chihuahua", "papillon", "yorkshire", "yorkie") ->
+        n.hasAny("chocolate lab") -> BreedLook(1, 0)
+        n.hasAny("labrador", "labmaraner", "labrabull", "labsky") ->
+            BreedLook(6, 0)
+        n.hasAny("flat-coated", "flat coated", "curly-coated", "curly coated") ->
+            BreedLook(4, 0)
+        n.hasAny("duck tolling") -> BreedLook(5, 0)
+        n.hasAny("golden", "retriever") -> BreedLook(0, 0)
+        n.hasAny("dachshund", "basset", "beagle", "cocker", "spaniel", "setter") ->
+            BreedLook(9, 0, snout = 1.1f)
+        n.hasAny("vizsla") -> BreedLook(5, 0, snout = 1.15f)
+        n.hasAny("weimaraner") -> BreedLook(8, 0, snout = 1.15f)
+        n.hasAny("hound", "pointer") -> BreedLook(1, 0, snout = 1.15f)
+        n.hasAny("doberman", "dobermann", "rottweiler") ->
+            BreedLook(4, 1, snout = 1.12f)
+        n.hasAny("terrier", "pinscher") -> BreedLook(3, 1, snout = 1.1f)
+        n.hasAny("chihuahua", "papillon", "yorkshire", "yorkie", "russian toy") ->
             BreedLook(6, 1, snout = 0.8f, headWidth = 0.9f)
-        n.hasAny("great dane", "mastiff", "bernese", "newfoundland", "saint bernard") ->
-            BreedLook(4, 0, headWidth = 1.15f)
+        // Giants: cream guardians before the dark heavy breeds.
+        n.hasAny("pyrenees", "akbash", "kuvasz", "maremma") ->
+            BreedLook(2, 0, headWidth = 1.12f)
+        n.hasAny(
+            "great dane", "mastiff", "bernese", "newfoundland",
+            "saint bernard", "st. bernard", "corso", "kangal",
+            "leonberger", "landseer"
+        ) -> BreedLook(4, 0, headWidth = 1.15f)
         else -> null
     }
 }
@@ -780,6 +920,12 @@ fun DogIllustration(
 
         // --- ears (behind head) ---
         val headY = bob
+        if (breedLook?.mane == true) {
+            // Spitz ruff: one soft disc behind the whole head, a shade
+            // deeper than the coat so the face still reads first.
+            drawCircle(coat.dark, radius = 49f * u, center = p(100f, 74f + headY), alpha = 0.55f)
+            drawCircle(coat.main, radius = 45f * u, center = p(100f, 74f + headY), alpha = 0.65f)
+        }
         when (earStyle) {
             1 -> { // pointy
                 blob(coat.dark) {
@@ -835,9 +981,28 @@ fun DogIllustration(
             close()
         }
         if (hasEyeSpot) oval(104f, 52f + headY, 34f, 34f, coat.spot, alpha = 0.9f)
+        if (breedLook?.wrinkle == true) {
+            // Two quiet forehead folds — shar-pei/pug, not a frown:
+            // they sit above the brows and curve with the skull.
+            for (foldY in listOf(50f, 56f)) {
+                val fold = Path().apply {
+                    m(79f, foldY + headY)
+                    c(88f, foldY + 5f + headY, 112f, foldY + 5f + headY, 121f, foldY + headY)
+                }
+                drawPath(
+                    fold, coat.dark.copy(alpha = 0.35f),
+                    style = Stroke(width = 2f * u, cap = StrokeCap.Round)
+                )
+            }
+        }
 
         // muzzle
         oval(100f - 22f * snout, 76f + headY, 44f * snout, 32f, coat.cream)
+        if (breedLook?.beard == true) {
+            // Chin fringe under the muzzle; nose and mouth draw over it.
+            oval(81f, 88f + headY, 38f, 27f, coat.cream)
+            oval(86f, 96f + headY, 28f, 18f, coat.dark, alpha = 0.18f)
+        }
         // nose
         blob(Color(0xFF3A2E28)) {
             m(91f, 80f + headY)
@@ -1017,6 +1182,85 @@ private fun DrawScope.drawArtMotif(motif: ArtMotif, centre: Offset, extent: Floa
             drawCircle(color, radius = 4.8f * u, center = at(12f, 12f), style = stroke)
             drawCircle(color, radius = 1.7f * u, center = at(12f, 12f))
         }
+        ArtMotif.Brush -> { // grooming brush: handle, head, bristle ticks
+            path {
+                m(14.5f, 3f); l(19f, 7.5f); l(12.5f, 14f); l(8f, 9.5f); close()
+            }
+            line(8f, 9.5f, 4.5f, 15.5f); line(10.2f, 11.8f, 7f, 18f)
+            line(12.5f, 14f, 9.8f, 20.2f)
+            drawCircle(color, radius = 1.2f * u, center = at(16.8f, 5.2f))
+        }
+        ArtMotif.Ribbon -> { // certificate rosette, paw at its heart
+            drawCircle(color, radius = 6.2f * u, center = at(12f, 10f), style = stroke)
+            drawPawPrint(color, at(12f, 10f), 7f * u, alpha = 0.9f)
+            path { m(8.8f, 15.2f); l(7f, 21f); l(12f, 18.2f); l(17f, 21f); l(15.2f, 15.2f) }
+        }
+        ArtMotif.House -> { // first days home: roof, walls, arched door
+            path { m(3.5f, 11f); l(12f, 3.8f); l(20.5f, 11f) }
+            path { m(6.2f, 9.2f); l(6.2f, 20.2f); l(17.8f, 20.2f); l(17.8f, 9.2f) }
+            path {
+                m(9.8f, 20.2f); l(9.8f, 14.5f)
+                c(9.8f, 12.8f, 14.2f, 12.8f, 14.2f, 14.5f); l(14.2f, 20.2f)
+            }
+            drawCircle(color, radius = 1.1f * u, center = at(13.2f, 17f))
+        }
+        ArtMotif.Hand -> { // hand signal / touch target: palm, four fingers
+            line(7.8f, 12f, 7.8f, 6.2f); line(11f, 11f, 11f, 4.2f)
+            line(14.2f, 11f, 14.2f, 5f); line(17.2f, 12f, 17.2f, 7f)
+            path {
+                m(6.6f, 12f); c(6.6f, 17.5f, 9f, 20.5f, 12.5f, 20.5f)
+                c(16f, 20.5f, 18.4f, 17.5f, 18.4f, 12f)
+            }
+            line(6.8f, 14.5f, 4f, 11.8f) // thumb
+        }
+        ArtMotif.Friends -> { // two companions, heads and shoulders
+            drawCircle(color, radius = 3.4f * u, center = at(8f, 9.5f), style = stroke)
+            drawCircle(color, radius = 3.4f * u, center = at(16f, 9.5f), style = stroke)
+            path { m(3.2f, 20.2f); c(3.8f, 15.8f, 12.2f, 15.8f, 12.8f, 20.2f) }
+            path { m(11.2f, 20.2f); c(11.8f, 15.8f, 20.2f, 15.8f, 20.8f, 20.2f) }
+            line(5.4f, 7.2f, 4.4f, 4.8f); line(18.6f, 7.2f, 19.6f, 4.8f) // ears up
+        }
+        ArtMotif.Bone -> { // chew, not dinner: knobbly ends, thick shaft
+            drawLine(color, at(7.2f, 7.2f), at(16.8f, 16.8f),
+                strokeWidth = 3.4f * u, cap = StrokeCap.Round)
+            drawCircle(color, radius = 2.9f * u, center = at(5.6f, 8.6f))
+            drawCircle(color, radius = 2.9f * u, center = at(8.6f, 5.6f))
+            drawCircle(color, radius = 2.9f * u, center = at(15.4f, 18.4f))
+            drawCircle(color, radius = 2.9f * u, center = at(18.4f, 15.4f))
+        }
+        ArtMotif.Cross -> { // vet cross in a ring
+            drawCircle(color, radius = 8.6f * u, center = at(12f, 12f), style = stroke)
+            line(12f, 7.8f, 12f, 16.2f); line(7.8f, 12f, 16.2f, 12f)
+        }
+        ArtMotif.Search -> {
+            drawCircle(color, radius = 6.2f * u, center = at(10.5f, 10.5f), style = stroke)
+            drawLine(color, at(15.2f, 15.2f), at(20.2f, 20.2f),
+                strokeWidth = 2.2f * u, cap = StrokeCap.Round)
+        }
+        ArtMotif.Chart -> { // trend / weight, rising
+            line(4f, 4f, 4f, 20f); line(4f, 20f, 20.5f, 20f)
+            path { m(7f, 15.5f); l(10.8f, 11f); l(13.8f, 13.4f); l(18.6f, 7.2f) }
+            drawCircle(color, radius = 1.4f * u, center = at(18.6f, 7.2f))
+        }
+        ArtMotif.Camera -> { // moments worth keeping
+            path { m(8.5f, 7f); l(10f, 4.5f); l(14f, 4.5f); l(15.5f, 7f) }
+            path {
+                m(5.5f, 7f); l(18.5f, 7f); c(19.8f, 7f, 20.5f, 7.8f, 20.5f, 9.2f)
+                l(20.5f, 17.8f); c(20.5f, 19.2f, 19.8f, 20f, 18.5f, 20f)
+                l(5.5f, 20f); c(4.2f, 20f, 3.5f, 19.2f, 3.5f, 17.8f)
+                l(3.5f, 9.2f); c(3.5f, 7.8f, 4.2f, 7f, 5.5f, 7f); close()
+            }
+            drawCircle(color, radius = 3.6f * u, center = at(12f, 13.5f), style = stroke)
+            drawCircle(color, radius = 1.1f * u, center = at(17.8f, 10f))
+        }
+        ArtMotif.Box -> { // a pack, sealed: lid lines to the middle
+            path {
+                m(4f, 8f); l(12f, 4f); l(20f, 8f); l(20f, 16f)
+                l(12f, 20f); l(4f, 16f); close()
+            }
+            path { m(4f, 8f); l(12f, 12f); l(20f, 8f) }
+            line(12f, 12f, 12f, 20f)
+        }
         ArtMotif.None -> Unit
     }
 }
@@ -1033,7 +1277,11 @@ fun DogAvatar(
     size: Dp = 56.dp
 ) {
     val seed = remember(name) { abs(name.trim().lowercase().hashCode()) }
-    val coat = Coats[seed.mod(Coats.size)]
+    // Breed cards pass the breed name as the avatar name: those dogs must
+    // be breed-true (a husky avatar, not a seeded random coat). A pet's
+    // own name matches no breed and keeps its seeded individual look.
+    val breedLook = remember(name) { breedLookFor(name) }
+    val coat = Coats[breedLook?.coat ?: seed.mod(Coats.size)]
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     Box(
         modifier = modifier
@@ -1053,6 +1301,7 @@ fun DogAvatar(
                 seed = seed,
                 happy = true,
                 context = ArtContext.Profile,
+                breedName = if (breedLook != null) name else "",
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1104,6 +1353,48 @@ fun PackImageFallback(
             },
         contentAlignment = Alignment.Center
     ) {
+        // Wide slots (lesson covers, article headers) used to be a small
+        // dog marooned in biscuit. The subject glyph now echoes faintly
+        // at both sides and a paw trail crosses the floor — berry on
+        // biscuit, never decoration on a serious subject.
+        val mood = artMoodFor(title, context)
+        val motif = artMotifFor(title, context)
+        if (mood != DogMood.Serious) {
+            Canvas(modifier = Modifier.fillMaxSize().clearAndSetSemantics { }) {
+                if (size.width > size.height * 1.25f) {
+                    val glyph = size.height * 0.46f
+                    if (motif != ArtMotif.None) {
+                        drawArtMotif(
+                            motif, Offset(size.width * 0.13f, size.height * 0.42f),
+                            glyph, PawColors.Berry.copy(alpha = 0.16f)
+                        )
+                        drawArtMotif(
+                            motif, Offset(size.width * 0.87f, size.height * 0.42f),
+                            glyph, PawColors.Berry.copy(alpha = 0.10f)
+                        )
+                    } else {
+                        drawPawPrint(
+                            PawColors.Berry, Offset(size.width * 0.13f, size.height * 0.42f),
+                            glyph * 0.8f, alpha = 0.14f
+                        )
+                        drawPawPrint(
+                            PawColors.Berry, Offset(size.width * 0.87f, size.height * 0.42f),
+                            glyph * 0.8f, alpha = 0.09f
+                        )
+                    }
+                    val trailY = size.height * 0.88f
+                    val step = size.width / 7f
+                    for (i in 0..6) {
+                        drawPawPrint(
+                            PawColors.Berry,
+                            Offset(step * (i + 0.5f), trailY + if (i % 2 == 0) 0f else size.height * 0.045f),
+                            size.height * 0.11f,
+                            alpha = 0.10f + 0.02f * (i % 3)
+                        )
+                    }
+                }
+            }
+        }
         DogIllustration(
             seed = seed,
             context = context,
@@ -1112,6 +1403,52 @@ fun PackImageFallback(
             modifier = Modifier.fillMaxSize(0.72f)
         )
     }
+}
+
+/**
+ * Onboarding stage art, ready to wire when Onboarding.kt is free
+ * (it was mid-compile-fix during this lane, so no call site was
+ * touched). Each stage says where the owner is: home for welcome,
+ * a heart for the name, the breed's own dog for the breed step,
+ * a target while the plan builds, a ribbon when it is ready.
+ * Suggested call sites, one line each:
+ *   WelcomeStep  -> OnboardingArt(stage = "welcome", modifier = size(190.dp))
+ *   name step    -> OnboardingArt(stage = "name", dogName = name, size(72.dp))
+ *   breed step   -> OnboardingArt(stage = "breed", breedName = breed, size(120.dp))
+ *   BuildingStep -> OnboardingArt(stage = "building", dogName = dogName, size(180.dp))
+ *   plan ready   -> OnboardingArt(stage = "ready", dogName = dog.name, size(104.dp))
+ */
+@Composable
+fun OnboardingArt(
+    stage: String,
+    modifier: Modifier = Modifier,
+    dogName: String = "",
+    breedName: String = ""
+) {
+    val s = stage.lowercase()
+    val (title, context) = when {
+        s.hasAny("welcome", "home") -> "Welcome home" to ArtContext.Profile
+        s.hasAny("name") -> "Love, $dogName" to ArtContext.Profile
+        s.hasAny("breed") -> "" to ArtContext.Breed
+        s.hasAny("build", "plan") -> "Building the plan" to ArtContext.Course
+        s.hasAny("ready", "done", "complete") -> "Plan complete" to ArtContext.Celebration
+        else -> "Welcome home" to ArtContext.Profile
+    }
+    DogIllustration(
+        // Stable while the name is being typed; once the plan builds,
+        // the same seeded dog as the profile avatar (DogAvatar's seed).
+        seed = when {
+            s.hasAny("build", "plan", "ready", "done", "complete") &&
+                dogName.isNotBlank() ->
+                abs(dogName.trim().lowercase().hashCode())
+            breedName.isNotBlank() -> artSeedFor(breedName)
+            else -> artSeedFor(stage)
+        },
+        context = context,
+        title = title,
+        breedName = breedName,
+        modifier = modifier
+    )
 }
 
 // ---------------------------------------------------------------------------

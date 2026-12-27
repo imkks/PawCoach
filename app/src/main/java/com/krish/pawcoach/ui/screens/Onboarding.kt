@@ -98,10 +98,10 @@ fun OnboardingScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     var breedQuery by rememberSaveable { mutableStateOf("") }
     var size by rememberSaveable { mutableStateOf("") }
     var goals by rememberSaveable(
-        saver = listSaver(save = { it.toList() }, restore = { it.toSet() })
+        stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
     ) { mutableStateOf<Set<String>>(emptySet()) }
     var issues by rememberSaveable(
-        saver = listSaver(save = { it.toList() }, restore = { it.toSet() })
+        stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
     ) { mutableStateOf<Set<String>>(emptySet()) }
     var minutes by rememberSaveable { mutableIntStateOf(10) }
     var buildingStage by remember { mutableIntStateOf(0) }

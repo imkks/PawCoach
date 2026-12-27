@@ -1335,8 +1335,7 @@ fun ProgrammeOwnerSummary(
         NotebookRule()
         ExpandableNote(title = "About") {
             if (needs.isNotEmpty()) {
-                OwnerSummaryRow("Need", needs.joinToString("
-") { "• $it" })
+                OwnerSummaryRow("Need", needs.joinToString("\n") { "• $it" })
             }
             if (contentNote.isNotBlank()) {
                 OwnerSummaryRow("Content", contentNote)

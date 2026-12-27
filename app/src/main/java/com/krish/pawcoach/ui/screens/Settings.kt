@@ -473,8 +473,7 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             ui.content.meta.note.ifBlank {
                                 "Placeholder seed content until the full pack."
                             }
-                        ).joinToString("
-"),
+                        ).joinToString("\n"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

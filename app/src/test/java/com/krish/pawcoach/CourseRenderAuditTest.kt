@@ -234,8 +234,12 @@ class CourseRenderAuditTest {
             .map { it.id }.toSet()
         val failures = mutableListOf<String>()
         for (programme in pack.programmes) {
+            // v5 quarantine: empty, orphan bucket, or all-placeholder
+            // (no real lesson to start) programmes never reach search.
             val quarantined = programme.lessonIds.isEmpty() ||
-                PlaceholderLessons.isBucketProgramme(programme)
+                PlaceholderLessons.isBucketProgramme(programme) ||
+                PlaceholderLessons.realLessons(pack.lessonsOf(programme))
+                    .isEmpty()
             if (quarantined && programme.id in indexedProgrammeIds) {
                 failures += "quarantined programme ${programme.id} " +
                     "'${programme.title}' is searchable"

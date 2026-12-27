@@ -73,6 +73,7 @@ import com.krish.pawcoach.platform.FeatureFlags
 import com.krish.pawcoach.platform.MediaEngine
 import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.ui.Route
+import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.CelebrationBurst
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon

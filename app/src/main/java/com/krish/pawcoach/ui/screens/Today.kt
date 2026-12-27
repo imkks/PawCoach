@@ -6,11 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,18 +59,33 @@ import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.DogAvatar
+import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogIllustration
+import com.krish.pawcoach.ui.art.DogMood
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
+import com.krish.pawcoach.ui.art.StreakFlame
 import com.krish.pawcoach.ui.components.EmptyState
+import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
+import com.krish.pawcoach.ui.theme.LocalPawTokens
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-// Lane B: Biscuit & Berry. Berry is the treat-pouch / lead-line accent;
-// everything else comes from the theme (Lane A). No green/teal here.
-private val Berry = Color(0xFF9E2A52)
-private val BerrySoft = Color(0xFFF7E8EE)
+// Accent roles from the theme, never hardcoded: fixed Berry on a dark
+// surface was 2.4:1 and fixed BerrySoft under dark ink ~1:1 (hero).
+// heroAccent on paper/surface and ink/onHeroSurface on heroSurface
+// are >=4.5:1 in every theme/mode (see PawTokens hero tokens).
+private val Berry: Color
+    @androidx.compose.runtime.Composable
+    get() = com.krish.pawcoach.ui.theme.LocalPawTokens.current.heroAccent
+private val BerrySoft: Color
+    @androidx.compose.runtime.Composable
+    get() = com.krish.pawcoach.ui.theme.LocalPawTokens.current.heroSurface
+/** Text/icon on [Berry] / [BerrySoft]: white on dark accent is ~3:1. */
+private val OnBerry: Color
+    @androidx.compose.runtime.Composable
+    get() = com.krish.pawcoach.ui.theme.LocalPawTokens.current.onSignal
 
 /**
  * Today as a trainer's field notebook page, not a feed:
@@ -102,7 +115,7 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 .padding(20.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            DogIllustration(modifier = Modifier.size(144.dp), seed = 1, happy = true)
+            DogIllustration(modifier = Modifier.size(144.dp), seed = 1, mood = DogMood.Joyful, context = ArtContext.Profile)
             Spacer(Modifier.height(16.dp))
             EmptyState(
                 title = "Meet your dog",
@@ -128,6 +141,7 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     val dateLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE d MMM"))
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -156,6 +170,7 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                StreakFlame(streak = progress.streak)
             }
         }
 
@@ -245,7 +260,8 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     minutes = nextLesson.minutes,
                     steps = nextLesson.steps.size,
                     day = nextLesson.day,
-                    seed = nextLesson.id.hashCode(),
+                    lessonId = nextLesson.id,
+                    programmeId = nextLesson.programmeId,
                     note = CourseGuide.lesson(nextLesson.id)?.note
                         ?.takeIf { it.isNotBlank() },
                     onStart = {
@@ -343,106 +359,97 @@ private fun NextSessionHero(
     minutes: Int,
     steps: Int,
     day: Int,
-    seed: Int,
+    lessonId: String,
+    programmeId: String,
     note: String?,
     onStart: () -> Unit,
     onOpenCourse: (() -> Unit)?
 ) {
+    val tokens = LocalPawTokens.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.outlineVariant
-        )
+        color = tokens.deepSurface,
+        contentColor = tokens.onDeepSurface
     ) {
-        Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-            // Signature lead line down the hero's edge.
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .fillMaxHeight()
-                    .background(Berry)
-            )
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(BerrySoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        DogIllustration(
-                            modifier = Modifier.size(88.dp),
-                            seed = seed,
-                            happy = true
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = courseTitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = Berry,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (onOpenCourse != null) {
-                                Modifier
-                                    .clickable(role = Role.Button, onClick = onOpenCourse)
-                                    .semantics {
-                                        contentDescription = "Open course: $courseTitle"
-                                    }
-                                    .padding(vertical = 4.dp)
-                            } else Modifier
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = lessonTitle,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = listOfNotNull(
-                                "Day $day · $minutes min",
-                                if (steps > 0) "$steps steps" else null
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                // Lesson notes can carry safety context: always visible.
-                if (!note.isNullOrBlank()) {
-                    Spacer(Modifier.height(10.dp))
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = note,
+                        text = courseTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.onDeepSurface.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (onOpenCourse != null) {
+                            Modifier
+                                .clickable(role = Role.Button, onClick = onOpenCourse)
+                                .semantics {
+                                    contentDescription = "Open course: $courseTitle"
+                                }
+                                .padding(vertical = 4.dp)
+                        } else Modifier
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = lessonTitle,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.onDeepSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = listOfNotNull(
+                            "Day $day · $minutes min",
+                            if (steps > 0) "$steps steps" else null
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = tokens.onDeepSurface.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.height(14.dp))
-                PrimaryButton(
-                    text = "Start",
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = PawIconName.Play,
-                    onClick = onStart
+                Spacer(Modifier.width(16.dp))
+                // The lesson's own cover when its pack has landed; a
+                // mood/motif-matched illustration until then. Never a
+                // generic happy dog standing in for this lesson.
+                LessonCoverPackImage(
+                    lessonId = lessonId,
+                    programmeId = programmeId,
+                    contentDescription = lessonTitle,
+                    title = lessonTitle,
+                    modifier = Modifier
+                        .size(112.dp)
+                        .clip(RoundedCornerShape(16.dp))
                 )
             }
+            // Lesson notes can carry safety context: always visible.
+            if (!note.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Normal,
+                    color = tokens.onDeepSurface.copy(alpha = 0.82f)
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton(
+                text = "Start",
+                modifier = Modifier.fillMaxWidth(),
+                icon = PawIconName.Play,
+                onDeep = true,
+                onClick = onStart
+            )
         }
     }
 }
 
-/** Seven days on the lead line: filled dots are streak days, numbers only. */
+/** The week at a glance: checked days, today ringed, goal as a count. */
 @Composable
 private fun WeekLeadLine(
     today: Long,
@@ -455,55 +462,68 @@ private fun WeekLeadLine(
         val date = today - (6 - i)
         streak > 0 && date <= lastActive && date > lastActive - streak
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
         modifier = Modifier.semantics {
             contentDescription = "$todayMinutes of $goal minutes today" +
                 if (streak > 0) ", $streak day streak" else ""
         }
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
+        Text(
+            text = "$todayMinutes of $goal min",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
             active.forEachIndexed { index, isActive ->
-                if (index > 0) {
+                val date = LocalDate.ofEpochDay(today - (6 - index))
+                val isToday = index == 6
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(2.dp)
-                            .background(
-                                if (isActive && active[index - 1]) Berry
-                                else Berry.copy(alpha = 0.25f)
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .then(
+                                when {
+                                    isActive -> Modifier.background(Berry)
+                                    isToday -> Modifier.border(2.dp, Berry, CircleShape)
+                                    else -> Modifier.border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        CircleShape
+                                    )
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when {
+                            isActive -> PawIcon(
+                                PawIconName.Check,
+                                modifier = Modifier.size(16.dp),
+                                tint = OnBerry
                             )
+                            isToday -> Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Berry)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = date.dayOfWeek.name.take(1),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (isToday) FontWeight.Medium else FontWeight.Normal,
+                        color = if (isToday) Berry
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(if (index == 6) 11.dp else 9.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (isActive) Modifier.background(Berry)
-                            else Modifier.border(
-                                1.5.dp,
-                                MaterialTheme.colorScheme.outline,
-                                CircleShape
-                            )
-                        )
-                )
             }
         }
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text = buildString {
-                append("$todayMinutes/$goal min")
-                if (streak > 0) append(" · $streak days")
-            },
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
     }
 }
 
@@ -686,7 +706,7 @@ private fun LoadingState() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        DogIllustration(modifier = Modifier.size(144.dp), seed = 1, happy = true)
+        DogIllustration(modifier = Modifier.size(144.dp), seed = 1, mood = DogMood.Joyful, context = ArtContext.Profile)
         Spacer(Modifier.height(16.dp))
         CircularProgressIndicator()
     }

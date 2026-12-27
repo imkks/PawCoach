@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,52 +61,34 @@ import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
-import com.krish.pawcoach.ui.components.SecondaryButton
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
- * Lesson video player (Lane C).
+ * Lesson video player.
  *
- * Real playback via [VideoView] when [videoUri] is non-null (local pack
- * file or content URI). When null, shows the designed not-downloaded state
- * with a download-pack CTA — the common case until media packs land.
- *
- * Picture-in-picture: [onPip] is the integration seam. The coordinator /
- * MainActivity owns `enterPictureInPictureMode` (needs
- * `android:supportsPictureInPicture="true"` in the manifest and the current
- * position/ratio); this composable only exposes the affordance and keeps
- * playback state in one place so PiP can adopt it.
+ * Videos auto-download in the background; there is no download button
+ * here, ever. Ready: it plays. Not ready: one short line. No PiP or
+ * captions UI until those actually exist — dead controls are worse
+ * than none.
  */
 
 data class ChapterUi(val title: String, val startSec: Int)
-
-fun v2PlaceholderChapters(): List<ChapterUi> = listOf(
-    ChapterUi("Why this works", 0),
-    ChapterUi("Setup and treats", 45),
-    ChapterUi("First reps", 120),
-    ChapterUi("Common mistakes", 240),
-    ChapterUi("Making it harder", 330)
-)
 
 @Composable
 fun LessonVideoPlayer(
     title: String,
     videoUri: String? = null,
-    chapters: List<ChapterUi> = v2PlaceholderChapters(),
-    captionsAvailable: Boolean = false,
+    chapters: List<ChapterUi> = emptyList(),
     onBack: () -> Unit,
-    onComplete: () -> Unit = {},
-    onDownloadPack: () -> Unit = {},
-    onPip: () -> Unit = {}
+    onComplete: () -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
     var playing by remember(videoUri) { mutableStateOf(false) }
     var prepared by remember(videoUri) { mutableStateOf(false) }
-    var positionSec by remember(videoUri) { mutableFloatStateOf(0f) }
+    var positionSec by rememberSaveable(videoUri) { mutableFloatStateOf(0f) }
     var durationSec by remember(videoUri) { mutableIntStateOf(0) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var captionsOn by remember { mutableStateOf(false) }
+    var speed by rememberSaveable { mutableFloatStateOf(1f) }
     var completed by remember { mutableStateOf(false) }
     var error by remember(videoUri) { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
@@ -191,10 +174,11 @@ fun LessonVideoPlayer(
     ) {
         ScreenHeader(
             title = title,
-            subtitle = if (hasVideo) null else "Not downloaded yet",
+            subtitle = if (hasVideo) null else "Arriving",
             onBack = onBack
         )
         LazyColumn(
+            state = androidx.compose.foundation.lazy.rememberLazyListState(),
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -210,7 +194,7 @@ fun LessonVideoPlayer(
                             contentDescription = when {
                                 error != null -> "Video failed to load"
                                 hasVideo -> "Lesson video player"
-                                else -> "Video placeholder, not downloaded"
+                                else -> "Video arriving"
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -266,6 +250,13 @@ fun LessonVideoPlayer(
                                                 player.playbackParams =
                                                     player.playbackParams.setSpeed(speed)
                                             }
+                                            // Rotation / process death:
+                                            // resume where the owner was.
+                                            if (positionSec > 1f) {
+                                                view.seekTo(
+                                                    (positionSec * 1000).roundToInt()
+                                                )
+                                            }
                                         }
                                         view.setOnCompletionListener {
                                             playing = false
@@ -275,9 +266,8 @@ fun LessonVideoPlayer(
                                                 onComplete()
                                             }
                                         }
-                                        view.setOnErrorListener { _, what, _ ->
-                                            error =
-                                                "Playback error ($what). The pack file may be incomplete — re-download it from Content packs."
+                                        view.setOnErrorListener { _, _, _ ->
+                                            error = "Try again."
                                             playing = false
                                             true
                                         }
@@ -330,51 +320,13 @@ fun LessonVideoPlayer(
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = "Video lives in a content pack",
+                                text = "Video arriving.",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = Color.White,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Download the course pack once, then watch offline.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f),
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            PrimaryButton(
-                                text = "Download video pack",
-                                icon = PawIconName.Download,
-                                onClick = onDownloadPack
-                            )
                         }
-                    }
-                }
-            }
-
-            if (captionsOn) {
-                item(key = "captions") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.scrim)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = if (captionsAvailable) {
-                                activeChapter?.let { "[${it.title}]" }
-                                    ?: "[Captions on]"
-                            } else {
-                                "[Captions placeholder — subtitle track arrives with the language pack]"
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }
@@ -411,38 +363,21 @@ fun LessonVideoPlayer(
                             )
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PrimaryButton(
-                                text = if (playing) "Pause" else "Play",
-                                icon = if (playing) PawIconName.Pause else PawIconName.Play,
-                                enabled = prepared,
-                                modifier = Modifier.weight(1f)
-                            ) { togglePlay() }
-                            SecondaryButton(
-                                text = "Picture in picture",
-                                modifier = Modifier.weight(1f),
-                                onClick = onPip
-                            )
-                        }
+                        PrimaryButton(
+                            text = if (playing) "Pause" else "Play",
+                            icon = if (playing) PawIconName.Pause else PawIconName.Play,
+                            enabled = prepared,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { togglePlay() }
                         Spacer(Modifier.height(16.dp))
-                    }
-
-                    MetaLine("Playback speed")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        items(speeds, key = { it }) { option ->
-                            FilterTab(text = "${option}x", selected = speed == option) {
-                                speed = option
+                        MetaLine("Speed")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            items(speeds, key = { it }) { option ->
+                                FilterTab(text = "${option}x", selected = speed == option) {
+                                    speed = option
+                                }
                             }
                         }
-                        item(key = "captions-tab") {
-                            FilterTab(
-                                text = if (captionsAvailable) "Captions" else "Captions (pack)",
-                                selected = captionsOn
-                            ) { captionsOn = !captionsOn }
-                        }
-                    }
-                    if (!captionsAvailable) {
-                        MetaLine("Captions arrive with the language pack.")
                     }
                 }
             }
@@ -494,7 +429,6 @@ fun LessonVideoPlayer(
                                     buildString {
                                         append(fmtVideoClock(chapter.startSec))
                                         if (isActive) append(" · playing now")
-                                        if (!hasVideo) append(" · in the video pack")
                                     }
                                 )
                             }

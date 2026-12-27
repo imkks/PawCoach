@@ -83,6 +83,9 @@ sealed interface Route {
  *  - Back at the PlanSummary root goes to Today instead of exiting the
  *    app (PlanSummary is a root after onboarding; the dog already has a
  *    plan, so Back must not throw the owner out).
+ *  - Back at a non-Today tab root goes to Today; Back at Today (and at
+ *    the onboarding welcome step, whose inner steps handle Back
+ *    themselves) exits, as a root should. No root is a trap.
  */
 object NavStack {
 
@@ -129,9 +132,85 @@ object NavStack {
     fun back(stack: List<Route>): List<Route> = when {
         stack.size > 1 -> stack.dropLast(1)
         stack.lastOrNull() == Route.PlanSummary -> listOf(Route.Main(Tab.Today))
+        // Tab roots: Back lands on Today first, exits only from Today.
+        (stack.lastOrNull() as? Route.Main)?.tab?.let { it != Tab.Today } == true ->
+            listOf(Route.Main(Tab.Today))
         else -> stack
     }
 
     fun canGoBack(stack: List<Route>): Boolean =
-        stack.size > 1 || stack.lastOrNull() == Route.PlanSummary
+        stack.size > 1 ||
+            stack.lastOrNull() == Route.PlanSummary ||
+            (stack.lastOrNull() as? Route.Main)?.tab?.let { it != Tab.Today } == true
+
+    /**
+     * Stack <-> strings, for rememberSaveable in MainActivity: rotation
+     * and process death restore the tab/route the owner was on instead
+     * of dumping them back at Today. Ids never contain '|'.
+     */
+    fun encode(stack: List<Route>): List<String> = stack.map { route ->
+        when (route) {
+            Route.Onboarding -> "onboarding"
+            Route.PlanSummary -> "plan"
+            is Route.Main -> "main|${route.tab.name}"
+            is Route.ProgrammeDetail -> "programme|${route.id}"
+            is Route.Session -> "session|${route.lessonId}"
+            is Route.SolverDetail -> "solver|${route.id}"
+            is Route.ArticleDetail -> "article|${route.id}"
+            is Route.BreedDetail -> "breed|${route.id}"
+            is Route.Exam -> "exam|${route.programmeId ?: ""}|${route.examId ?: ""}"
+            Route.Paywall -> "paywall"
+            Route.Settings -> "settings"
+            Route.Walk -> "walk"
+            Route.PackManager -> "packs"
+            Route.Search -> "search"
+            Route.Collections -> "collections"
+            Route.PuppyCalendar -> "calendar"
+            Route.BehaviourDiary -> "diary"
+            Route.Games -> "games"
+            Route.BreedId -> "breed-id"
+            Route.FamilyShare -> "family"
+            Route.Moments -> "moments"
+            Route.TrainerAudio -> "audio"
+            Route.WellnessTrends -> "wellness"
+            is Route.LessonVideo -> "video|${route.lessonId}"
+        }
+    }
+
+    fun decode(saved: List<String>): List<Route> = saved.mapNotNull { entry ->
+        val parts = entry.split("|")
+        val arg = parts.getOrNull(1).orEmpty()
+        when (parts[0]) {
+            "onboarding" -> Route.Onboarding
+            "plan" -> Route.PlanSummary
+            "main" -> Tab.entries.firstOrNull { it.name == arg }
+                ?.let { Route.Main(it) }
+            "programme" -> arg.takeIf { it.isNotBlank() }
+                ?.let { Route.ProgrammeDetail(it) }
+            "session" -> arg.takeIf { it.isNotBlank() }?.let { Route.Session(it) }
+            "solver" -> arg.takeIf { it.isNotBlank() }?.let { Route.SolverDetail(it) }
+            "article" -> arg.takeIf { it.isNotBlank() }?.let { Route.ArticleDetail(it) }
+            "breed" -> arg.takeIf { it.isNotBlank() }?.let { Route.BreedDetail(it) }
+            "exam" -> Route.Exam(
+                programmeId = arg.takeIf { it.isNotBlank() },
+                examId = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
+            )
+            "paywall" -> Route.Paywall
+            "settings" -> Route.Settings
+            "walk" -> Route.Walk
+            "packs" -> Route.PackManager
+            "search" -> Route.Search
+            "collections" -> Route.Collections
+            "calendar" -> Route.PuppyCalendar
+            "diary" -> Route.BehaviourDiary
+            "games" -> Route.Games
+            "breed-id" -> Route.BreedId
+            "family" -> Route.FamilyShare
+            "moments" -> Route.Moments
+            "audio" -> Route.TrainerAudio
+            "wellness" -> Route.WellnessTrends
+            "video" -> arg.takeIf { it.isNotBlank() }?.let { Route.LessonVideo(it) }
+            else -> null
+        }
+    }
 }

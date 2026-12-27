@@ -473,7 +473,6 @@ fun WellnessTrendsRoute(vm: PawViewModel, back: () -> Unit) {
 fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, back: () -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val lesson = ui.content.lesson(lessonId)
     val matchingPackId = remember(lesson?.programmeId) {
         lesson?.programmeId?.let { PackManager.packIdForProgramme(it) }
@@ -490,10 +489,20 @@ fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, b
     LaunchedEffect(lessonId, finishedCount) {
         videoFile = withContext(Dispatchers.IO) { MediaEngine.resolveLessonVideo(context, lessonId) }
     }
-    val activeWork = workInfos.firstOrNull {
-        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+    // Auto-download only: opening this screen moves the lesson's pack to
+    // the front of the background queue by itself. No download button,
+    // no toast — the player shows one short line until the file lands,
+    // then plays. (Boost no-ops when installed/off/paused/failed.)
+    LaunchedEffect(lessonId, matchingPackId) {
+        val packId = matchingPackId
+        if (packId != null && packEntry != null && !packEntry.isPlaceholder &&
+            FeatureFlags.isCdnConfigured(context)
+        ) {
+            withContext(Dispatchers.IO) {
+                com.krish.pawcoach.platform.AutoDownloads.boost(context, packId)
+            }
+        }
     }
-    val downloadProgress = activeWork?.progress?.getInt(PackManager.KEY_PROGRESS, -1) ?: -1
 
     LessonVideoPlayer(
         title = lesson?.title ?: "Lesson video",
@@ -502,13 +511,11 @@ fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, b
         // (animationStart/EndKey) were dropped in conversion, so there is
         // nothing truthful to seek with yet. Empty = no chapter list.
         chapters = emptyList(),
-        captionsAvailable = false,
         onBack = back,
         // Mark-complete from the player: placeholder/unknown lessons
         // complete nothing (completeLesson also guards), and Back
-        // returns to the Session. Note the Session is recreated fresh
-        // on return (only the top route is composed), so it does not
-        // show the celebration — documented for Session/VideoPlayer.
+        // returns to the Session (its reps/page are saveable state,
+        // restored by MainActivity's per-route holder).
         onComplete = {
             if (lesson != null &&
                 !com.krish.pawcoach.data.PlaceholderLessons.isPlaceholder(lesson)
@@ -516,38 +523,6 @@ fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, b
                 vm.completeLesson(lessonId, "just right")
             }
             back()
-        },
-        onDownloadPack = {
-            // Auto-download only (v4): boost this lesson's pack in the
-            // background queue. The old fallback pushed the manual
-            // PackManager screen for Woofz lessons with no video pack,
-            // contradicting "never manually download" and stranding the
-            // owner in a pack list with nothing to do for this lesson.
-            val packId = matchingPackId
-            if (packId != null && packEntry != null && !packEntry.isPlaceholder &&
-                FeatureFlags.isCdnConfigured(context)
-            ) {
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        com.krish.pawcoach.platform.AutoDownloads.boost(context, packId)
-                    }
-                }
-                val pctText = if (activeWork != null && downloadProgress in 0..100) {
-                    " ($downloadProgress%)"
-                } else ""
-                Toast.makeText(
-                    context,
-                    "Video downloading automatically$pctText — it will appear here when ready",
-                    Toast.LENGTH_LONG
-                ).show()
-            } else {
-                Toast.makeText(
-                    context,
-                    "No video pack for this lesson — the steps work offline now",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        },
-        onPip = { }
+        }
     )
 }

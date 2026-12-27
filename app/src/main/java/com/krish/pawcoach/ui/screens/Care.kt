@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +78,6 @@ import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.LockBadge
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
-import com.krish.pawcoach.ui.components.ProgressRing
 import com.krish.pawcoach.ui.components.SecondaryButton
 import com.krish.pawcoach.ui.components.SectionTitle
 import com.krish.pawcoach.ui.components.SelectableCard
@@ -96,7 +96,8 @@ private val WellnessQuestions = listOf(
 private val WellnessOptions = listOf("Not great", "Okay", "Good", "Great")
 
 /**
- * Care tab: weekly wellness check-up, reminders with local notifications,
+ * Care tab: weekly check-in (the owner's own answers, never a score),
+ * reminders with local notifications,
  * health diary, weight log, puppy schedule and care reading.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -125,6 +126,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     }
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -400,8 +402,8 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         item {
             WellnessCard(
                 dogName = dog.name,
-                historyScores = dogWellness.map { it.score },
-                lastScore = dogWellness.firstOrNull()?.score,
+                checkIns = dogWellness.size,
+                lastAnswers = dogWellness.firstOrNull()?.answers.orEmpty(),
                 lastDate = dogWellness.firstOrNull()?.epochDay,
                 onComplete = { answers -> vm.addWellness(answers) }
             )
@@ -657,78 +659,45 @@ private fun scheduleKey(reminder: Reminder): String =
 @Composable
 private fun WellnessCard(
     dogName: String,
-    historyScores: List<Int>,
-    lastScore: Int?,
+    checkIns: Int,
+    lastAnswers: List<Int>,
     lastDate: Long?,
     onComplete: (List<Int>) -> Unit
 ) {
-    // step: -1 idle, 0..4 answering, 5 result
+    // step: -1 idle, 0..4 answering, 5 result. No 0-100 score is ever
+    // derived or shown: five answers are five answers.
     var step by remember(dogName) { mutableIntStateOf(-1) }
     var answers by remember(dogName) {
         mutableStateOf<List<Int?>>(List(WellnessQuestions.size) { null })
     }
-    var resultScore by remember(dogName) { mutableStateOf<Int?>(null) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        SectionTitle(title = "Wellness")
+        SectionTitle(title = "Check-in")
         Spacer(Modifier.height(6.dp))
         when {
             step == -1 -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (lastScore != null) {
-                        ProgressRing(
-                            progress = lastScore / 100f,
-                            size = 76.dp,
-                            stroke = 9.dp,
-                            centerTop = "$lastScore",
-                            centerBottom = "score"
-                        )
-                        Spacer(Modifier.width(16.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                if (lastAnswers.isEmpty()) {
+                    Text(
+                        text = "5 questions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                } else {
+                    Text(
+                        text = checkInHeadline(lastAnswers),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    AnswerPills(lastAnswers)
+                    if (lastDate != null) {
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = if (lastScore == null) {
-                                "5 questions"
-                            } else {
-                                wellnessHeadline(lastScore, dogName)
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium
+                            text = shortDate(lastDate) +
+                                if (checkIns > 1) " · $checkIns check-ins" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (lastScore != null && lastDate != null) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = shortDate(lastDate),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                if (historyScores.size >= 2) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        historyScores.take(6).reversed().forEach { score ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(14.dp)
-                                        .height((12 + score / 4).dp)
-                                        .background(
-                                            MaterialTheme.colorScheme.primary,
-                                            androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
-                                        )
-                                )
-                                Text(
-                                    text = "$score",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -737,7 +706,6 @@ private fun WellnessCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     answers = List(WellnessQuestions.size) { null }
-                    resultScore = null
                     step = 0
                 }
             }
@@ -778,8 +746,7 @@ private fun WellnessCard(
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SecondaryButton(
                         text = if (step == 0) "Cancel" else "Back",
@@ -787,7 +754,7 @@ private fun WellnessCard(
                     ) { step = if (step == 0) -1 else step - 1 }
                     PrimaryButton(
                         text = if (step == WellnessQuestions.lastIndex) {
-                            "See score"
+                            "Save"
                         } else {
                             "Next"
                         },
@@ -795,9 +762,7 @@ private fun WellnessCard(
                         enabled = answers[step] != null
                     ) {
                         if (step == WellnessQuestions.lastIndex) {
-                            val finalAnswers = answers.map { it ?: 1 }
-                            resultScore = Logic.wellnessScore(finalAnswers)
-                            onComplete(finalAnswers)
+                            onComplete(answers.map { it ?: 1 })
                             step = WellnessQuestions.size
                         } else {
                             step++
@@ -807,59 +772,86 @@ private fun WellnessCard(
             }
 
             else -> {
-                val score = resultScore ?: lastScore ?: 0
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    ProgressRing(
-                        progress = score / 100f,
-                        size = 104.dp,
-                        stroke = 11.dp,
-                        centerTop = "$score",
-                        centerBottom = "score"
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = wellnessHeadline(score, dogName),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = wellnessAdvice(score),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Not a diagnosis. Sudden change or worry: vet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    PrimaryButton(
-                        text = "Done",
-                        modifier = Modifier.fillMaxWidth()
-                    ) { step = -1 }
-                }
+                val finalAnswers = answers.map { it ?: 1 }
+                Text(
+                    text = checkInHeadline(finalAnswers),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(10.dp))
+                AnswerPills(finalAnswers)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = checkInAdvice(finalAnswers),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton(
+                    text = "Done",
+                    modifier = Modifier.fillMaxWidth()
+                ) { step = -1 }
             }
         }
     }
 }
 
-private fun wellnessHeadline(score: Int, dogName: String): String = when {
-    score >= 85 -> "Thriving"
-    score >= 65 -> "Doing well"
-    score >= 45 -> "Watch"
-    else -> "Extra care"
+/** The owner's five answers, verbatim. Low answers are named, not scored. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AnswerPills(answers: List<Int>) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        WellnessQuestions.forEachIndexed { index, (label, _) ->
+            val answer = answers.getOrNull(index) ?: return@forEachIndexed
+            val good = answer >= 2
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (good) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surface
+                    )
+                    .border(
+                        1.dp,
+                        if (good) MaterialTheme.colorScheme.secondary
+                        else MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "$label · ${WellnessOptions.getOrElse(answer) { "" }}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (good) FontWeight.Medium else FontWeight.Normal,
+                    color = if (good) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
 }
 
-private fun wellnessAdvice(score: Int): String = when {
-    score >= 85 -> "Keep routine."
-    score >= 65 -> "Same routine."
-    score >= 45 -> "Vet if it lingers."
-    else -> "Vet soon."
+private fun lowAnswers(answers: List<Int>): List<String> =
+    WellnessQuestions.mapIndexedNotNull { index, (label, _) ->
+        label.takeIf { (answers.getOrNull(index) ?: 3) <= 1 }
+    }
+
+private fun checkInHeadline(answers: List<Int>): String {
+    val good = answers.count { it >= 2 }
+    val low = lowAnswers(answers)
+    return when {
+        low.isEmpty() -> "$good/${answers.size} good"
+        else -> "Watch ${low.joinToString(", ").lowercase()}"
+    }
+}
+
+private fun checkInAdvice(answers: List<Int>): String = when (lowAnswers(answers).size) {
+    0 -> "Keep routine."
+    1, 2 -> "Vet if it lingers."
+    else -> "Vet soon. Not a diagnosis."
 }
 
 // ---------------------------------------------------------------------------

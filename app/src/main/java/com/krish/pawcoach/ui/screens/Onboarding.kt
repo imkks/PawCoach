@@ -1,5 +1,6 @@
 package com.krish.pawcoach.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -42,6 +43,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,18 +87,34 @@ fun OnboardingScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
 
-    var step by remember { mutableIntStateOf(0) } // 0 welcome, 1..7 questions, 8 building
-    var name by remember { mutableStateOf("") }
-    var ageGroup by remember { mutableStateOf("") }
-    var breed by remember { mutableStateOf("") }
-    var customBreed by remember { mutableStateOf("") }
-    var breedQuery by remember { mutableStateOf("") }
-    var size by remember { mutableStateOf("") }
-    var goals by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var issues by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var minutes by remember { mutableIntStateOf(10) }
+    // Saveable: rotation / process death mid-quiz keeps step + answers.
+    // (MainActivity deliberately does not retain this route's state
+    // across leaving it, so a finished quiz never re-submits.)
+    var step by rememberSaveable { mutableIntStateOf(0) } // 0 welcome, 1..7 questions, 8 building
+    var name by rememberSaveable { mutableStateOf("") }
+    var ageGroup by rememberSaveable { mutableStateOf("") }
+    var breed by rememberSaveable { mutableStateOf("") }
+    var customBreed by rememberSaveable { mutableStateOf("") }
+    var breedQuery by rememberSaveable { mutableStateOf("") }
+    var size by rememberSaveable { mutableStateOf("") }
+    var goals by rememberSaveable(
+        saver = listSaver(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf<Set<String>>(emptySet()) }
+    var issues by rememberSaveable(
+        saver = listSaver(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf<Set<String>>(emptySet()) }
+    var minutes by rememberSaveable { mutableIntStateOf(10) }
     var buildingStage by remember { mutableIntStateOf(0) }
     var submitted by remember { mutableStateOf(false) }
+
+    // System Back steps back through the questions (same as the top
+    // back arrow) instead of throwing the owner out of the app
+    // mid-quiz. Welcome (step 0) keeps the normal root exit; building
+    // (step 8) steps back to the last question until submitted.
+    BackHandler(enabled = step in 1..8 && !submitted) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        step -= 1
+    }
 
     val effectiveBreed = customBreed.trim().ifBlank { breed }
     val canContinue = when (step) {

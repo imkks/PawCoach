@@ -21,6 +21,9 @@ package com.krish.pawcoach.data
 
 enum class SolverRoute { PROTOCOL, SAFETY_FIRST }
 
+/** Completion gate for protocol days; see [SolverSafety.gate]. */
+enum class SolverGate { OPEN, ANSWER_CHECK_FIRST, PROFESSIONAL_FIRST }
+
 enum class ReferralKind {
     /** Management first (gate/leash/distance); protocol may proceed with precautions. */
     MANAGEMENT,
@@ -80,6 +83,41 @@ object SolverSafety {
     /** Only the day-by-day protocol itself may sit behind Premium. */
     fun isProtocolLocked(solver: Solver, premiumUnlocked: Boolean): Boolean =
         solver.premium && !premiumUnlocked
+
+    // ------------------------------------------------------- completion gate
+
+    /**
+     * Whether protocol days may be marked done (P0 night lane). Tonight /
+     * Mark Day done is gated behind the red-flag assessment: no day can be
+     * completed before every assessment question is answered, and a
+     * professional-first red flag (e.g. skin-breaking biting) keeps the
+     * protocol paused behind safety-first routing even after the owner
+     * chooses to view the days. A caution-only outcome opens once the
+     * check is complete — safety steps first, then the protocol with
+     * precautions, per [guidance]. Solvers with no assessment have
+     * nothing to gate on. Unchecking a day is never gated: an owner who
+     * ticked a day before answering (or before answers changed) must
+     * always be able to undo it.
+     */
+    fun gate(solver: Solver, answers: Map<Int, Int>): SolverGate {
+        val outcome = evaluate(solver, answers)
+        return when {
+            outcome.professionalFirst -> SolverGate.PROFESSIONAL_FIRST
+            solver.assessment.isNotEmpty() && !outcome.complete ->
+                SolverGate.ANSWER_CHECK_FIRST
+            else -> SolverGate.OPEN
+        }
+    }
+
+    fun canMarkDayDone(solver: Solver, answers: Map<Int, Int>): Boolean =
+        gate(solver, answers) == SolverGate.OPEN
+
+    /** Checking a day on is gated; unchecking (undo) never is. */
+    fun canToggleDay(
+        solver: Solver,
+        answers: Map<Int, Int>,
+        currentlyChecked: Boolean
+    ): Boolean = currentlyChecked || canMarkDayDone(solver, answers)
 
     // --------------------------------------------------------------- branching
 

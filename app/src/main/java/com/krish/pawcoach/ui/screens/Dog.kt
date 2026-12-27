@@ -66,7 +66,7 @@ import kotlin.math.min
 
 
 /**
- * Dog tab: profile hero, lifetime stats, skill map, passport stamps,
+ * Dog tab: profile hero, lifetime counts, path, passport stamps,
  * certificates, weight trend and recent walks — the "look how far we've
  * come" screen that keeps owners training.
  */
@@ -78,6 +78,7 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     var showAddDog by remember { mutableStateOf(false) }
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp
@@ -335,7 +336,9 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         item {
             val context = LocalContext.current
             val earned = remember(progress, ui.content) {
-                (Logic.stampsFor(progress, ui.content) + progress.stamps).sorted()
+                // Points stamps are not shown: counts, not currency.
+                (Logic.stampsFor(progress, ui.content) + progress.stamps)
+                    .filterNot { it.startsWith("points-") }.sorted()
             }
             Column {
                 SectionTitle(title = "Stamps · ${earned.size}")
@@ -420,11 +423,7 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 }
                 TextButton(onClick = { nav(Route.Exam()) }) {
                     Text(
-                        if (progress.examBest > 0) {
-                            "Quizzes · ${progress.examBest}%"
-                        } else {
-                            "Quizzes"
-                        }
+                        if (progress.examPassed) "Quizzes · passed" else "Quizzes"
                     )
                 }
             }
@@ -759,13 +758,12 @@ private fun prettyStamp(id: String): String {
         "exam-perfect" to "Perfect exam"
     )
     known[id]?.let { return it }
-    val countMatch = Regex("(lessons|streak|points)-(\\d+)").matchEntire(id)
+    val countMatch = Regex("(lessons|streak)-(\\d+)").matchEntire(id)
     if (countMatch != null) {
         val (kind, n) = countMatch.destructured
         return when (kind) {
             "lessons" -> "$n lessons"
-            "streak" -> "$n-day streak"
-            else -> "$n points"
+            else -> "$n-day streak"
         }
     }
     if (':' in id) {

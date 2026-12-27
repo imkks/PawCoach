@@ -66,7 +66,9 @@ import com.krish.pawcoach.data.Programme
 import com.krish.pawcoach.data.Solver
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.DogAvatar
+import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogIllustration
+import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.EmptyState
@@ -76,18 +78,32 @@ import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SectionTitle
 
-// Lane B: Biscuit & Berry. Berry is the lead-line / treat-pouch accent;
-// everything else comes from the theme (Lane A). No green/teal here.
-private val Berry = Color(0xFF9E2A52)
-private val BerrySoft = Color(0xFFF7E8EE)
+// Accent roles from the theme, never hardcoded: fixed Berry on a dark
+// surface was 2.4:1 and fixed BerrySoft under dark ink ~1:1 (hero).
+// heroAccent on paper/surface and ink/onHeroSurface on heroSurface
+// are >=4.5:1 in every theme/mode (see PawTokens hero tokens).
+private val Berry: Color
+    @androidx.compose.runtime.Composable
+    get() = com.krish.pawcoach.ui.theme.LocalPawTokens.current.heroAccent
+private val BerrySoft: Color
+    @androidx.compose.runtime.Composable
+    get() = com.krish.pawcoach.ui.theme.LocalPawTokens.current.heroSurface
+/** Text/icon on [Berry] / [BerrySoft]: white on dark accent is ~3:1. */
+private val OnBerry: Color
+    @androidx.compose.runtime.Composable
+    get() = com.krish.pawcoach.ui.theme.LocalPawTokens.current.onSignal
+private val OnBerrySoft: Color
+    @androidx.compose.runtime.Composable
+    get() = com.krish.pawcoach.ui.theme.LocalPawTokens.current.onHeroSurface
 
 /**
- * Train as shelves, not a catalogue dump. Every shelf header carries its
- * count; every row is title + one line + meta. Order: Search, Saved,
- * Path (numbered, on the lead line), puppy track alongside, Problems,
- * Commands (filter scopes the grid), Puppy, Go deeper (by category),
- * Reading (by category), Breeds, More. Full copy lives one tap deeper
- * (course / solver / article detail, command dialog) — never deleted.
+ * Train as four shelves, not a catalogue dump: Search first, then
+ * Your path (numbered, on the lead line, puppy alongside), Fix it fast,
+ * Commands, Library. Every header and row carries its count; capped
+ * shelves end in See all. Library aggregates Saved, Puppy & new dog,
+ * the go-deeper groups, Reading, Breeds and Games as counted rows that
+ * open in place — nothing is deleted, it is one tap deeper. Counts are
+ * real (done/total, days, minutes); no scores, points or percentages.
  * No paywall gates anywhere on this screen.
  */
 @Composable
@@ -98,12 +114,8 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     var showAllProblems by remember { mutableStateOf(false) }
     var commandFilter by remember { mutableStateOf("Core") }
     var showAllCommands by remember { mutableStateOf(false) }
-    var showAllPuppy by remember { mutableStateOf(false) }
-    var openDeeperGroup by remember { mutableStateOf<String?>(null) }
-    var showAllInDeeperGroup by remember { mutableStateOf(false) }
-    var openReadingGroup by remember { mutableStateOf<String?>(null) }
-    var showAllInReadingGroup by remember { mutableStateOf(false) }
-    var showMoreBreeds by remember { mutableStateOf(false) }
+    var openLibrary by remember { mutableStateOf<String?>(null) }
+    var showAllInLibrary by remember { mutableStateOf(false) }
 
     if (!ui.loaded) {
         LoadingState()
@@ -149,10 +161,21 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         entry.programme.lessonIds.isNotEmpty() &&
             entry.programme.lessonIds.all { it in progress.completedLessons }
     }
-    val readingGroups = curated.reading.groupBy { it.category }
-        .entries.map { it.key to it.value }
+    val savedCount = curated.favouriteProgrammes.size + curated.favouriteSolvers.size
+    // Next = first unfinished course after the current one (or the first
+    // unfinished course when no anchor is set). Real state, no estimate.
+    val currentPathIndex = curated.startHere.indexOfFirst {
+        it.statusLabel?.startsWith("You're here") == true
+    }
+    val nextPathId = curated.startHere
+        .drop(currentPathIndex + 1)
+        .firstOrNull { entry ->
+            entry.programme.lessonIds.isEmpty() ||
+                entry.programme.lessonIds.any { it !in progress.completedLessons }
+        }?.programme?.id
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -176,11 +199,11 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(28.dp))
                     .border(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(14.dp)
+                        RoundedCornerShape(28.dp)
                     )
                     .clickable(role = Role.Button) { nav(Route.Search) }
                     .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -204,48 +227,13 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
         }
 
-        if (curated.favouriteProgrammes.isNotEmpty() || curated.favouriteSolvers.isNotEmpty()) {
-            item(key = "saved") {
-                Column {
-                    ShelfHeader(
-                        title = "Saved",
-                        meta = "${curated.favouriteProgrammes.size + curated.favouriteSolvers.size}"
-                    )
-                    curated.favouriteProgrammes.forEach { programme ->
-                        ProgrammeRow(
-                            programme = programme,
-                            completed = programme.lessonIds.count {
-                                it in progress.completedLessons
-                            },
-                            subtitle = null,
-                            totalMinutes = curated.programmeMinutes[programme.id],
-                            placeholderCount =
-                                curated.programmePlaceholderCounts[programme.id] ?: 0,
-                            isFavourite = true,
-                            onFavourite = { vm.toggleFavourite(programme.id) },
-                            onClick = { openProgramme(programme) }
-                        )
-                    }
-                    curated.favouriteSolvers.forEach { solver ->
-                        SolverRow(
-                            solver = solver,
-                            checkedDays = progress.solverDays[solver.id]?.size ?: 0,
-                            isFavourite = true,
-                            onFavourite = { vm.toggleFavourite(solver.id) },
-                            onClick = { openSolver(solver) }
-                        )
-                    }
-                }
-            }
-        }
-
         // Path: the reviewed course sequence on the lead line. No cap:
         // Safety (late in the reviewed order) is always visible.
         item(key = "path") {
             Column {
                 ShelfHeader(
                     title = "Your path",
-                    meta = "$pathDone/${curated.startHere.size}"
+                    meta = "$pathDone/${curated.startHere.size} done"
                 )
                 Spacer(Modifier.height(6.dp))
                 curated.startHere.forEachIndexed { index, entry ->
@@ -260,6 +248,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         isFirst = index == 0,
                         isLast = index == curated.startHere.lastIndex &&
                             curated.puppyTrack == null,
+                        isNext = entry.programme.id == nextPathId,
                         isFavourite = entry.programme.id in favourites,
                         onFavourite = { vm.toggleFavourite(entry.programme.id) },
                         onClick = { openProgramme(entry.programme) }
@@ -286,11 +275,11 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
         }
 
-        // Problems: one door per problem, icon + name + days.
+        // Fix it fast: one door per problem, icon + name + days.
         item(key = "problems") {
             Column {
                 ShelfHeader(
-                    title = "Problems",
+                    title = "Fix it fast",
                     meta = "${curated.solvers.size}"
                 )
                 Spacer(Modifier.height(10.dp))
@@ -318,7 +307,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 if (curated.solvers.size > PROBLEM_CAP) {
                     ExpandToggle(
                         expanded = showAllProblems,
-                        moreLabel = "Show all ${curated.solvers.size}",
+                        moreLabel = "See all ${curated.solvers.size}",
                         onToggle = { showAllProblems = !showAllProblems }
                     )
                 }
@@ -381,6 +370,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         rowCommands.forEach { command ->
                             CommandCell(
                                 command = command,
+                                isFavourite = command.id in favourites,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     haptics.performHapticFeedback(
@@ -397,75 +387,130 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 if (shownCommands.size > COMMAND_CAP) {
                     ExpandToggle(
                         expanded = showAllCommands,
-                        moreLabel = "Show all ${shownCommands.size}",
+                        moreLabel = "See all ${shownCommands.size}",
                         onToggle = { showAllCommands = !showAllCommands }
                     )
                 }
             }
         }
 
-        // Puppy & new dog (the parallel-track course itself sits on the
-        // path above, so it is not repeated here).
-        item(key = "puppy") {
-            Column {
-                ShelfHeader(
-                    title = "Puppy & new dog",
-                    meta = "${curated.puppy.size + 1}"
-                )
-                LinkRow(
-                    icon = PawIconName.Calendar,
-                    title = "Puppy calendar",
-                    meta = "",
-                    onClick = { nav(Route.PuppyCalendar) }
-                )
-                val shown = if (showAllPuppy) curated.puppy
-                else curated.puppy.take(PUPPY_CAP)
-                shown.forEach { programme ->
-                    ProgrammeRow(
-                        programme = programme,
-                        completed = programme.lessonIds.count {
-                            it in progress.completedLessons
-                        },
-                        subtitle = null,
-                        totalMinutes = curated.programmeMinutes[programme.id],
-                        placeholderCount =
-                            curated.programmePlaceholderCounts[programme.id] ?: 0,
-                        isFavourite = programme.id in favourites,
-                        onFavourite = { vm.toggleFavourite(programme.id) },
-                        onClick = { openProgramme(programme) }
-                    )
-                }
-                if (curated.puppy.size > PUPPY_CAP) {
-                    ExpandToggle(
-                        expanded = showAllPuppy,
-                        moreLabel = "Show all ${curated.puppy.size}",
-                        onToggle = { showAllPuppy = !showAllPuppy }
-                    )
-                }
+        // Library: everything else, aggregated. Each row is a counted
+        // door that opens in place, capped, with See all. Saved lives
+        // here too (Dog tab keeps the full saved list); the puppy track
+        // itself stays on the path above, unrepeated.
+        item(key = "library") {
+            val libraryTotal = curated.puppy.size + 1 + curated.deeperCount +
+                curated.reading.size + curated.breeds.size + 3
+            fun toggleLibrary(key: String) {
+                openLibrary = if (openLibrary == key) null else key
+                showAllInLibrary = false
             }
-        }
-
-        // Go deeper: category shelves first, guides inside. Counts up
-        // front so the size of each shelf is known before opening it.
-        item(key = "deeper") {
             Column {
-                ShelfHeader(
-                    title = "Go deeper",
-                    meta = "${curated.deeperCount}"
+                ShelfHeader(title = "Library", meta = "$libraryTotal")
+
+                if (savedCount > 0) {
+                    CategoryRow(
+                        title = "Saved",
+                        count = savedCount,
+                        open = openLibrary == "saved",
+                        onClick = { toggleLibrary("saved") }
+                    )
+                    if (openLibrary == "saved") {
+                        Column(modifier = Modifier.padding(start = 14.dp)) {
+                            val programmes = if (showAllInLibrary) {
+                                curated.favouriteProgrammes
+                            } else curated.favouriteProgrammes.take(GROUP_CAP)
+                            programmes.forEach { programme ->
+                                ProgrammeRow(
+                                    programme = programme,
+                                    completed = programme.lessonIds.count {
+                                        it in progress.completedLessons
+                                    },
+                                    subtitle = null,
+                                    totalMinutes = curated.programmeMinutes[programme.id],
+                                    placeholderCount =
+                                        curated.programmePlaceholderCounts[programme.id] ?: 0,
+                                    isFavourite = true,
+                                    onFavourite = { vm.toggleFavourite(programme.id) },
+                                    onClick = { openProgramme(programme) }
+                                )
+                            }
+                            val solvers = if (showAllInLibrary) {
+                                curated.favouriteSolvers
+                            } else curated.favouriteSolvers.take(
+                                (GROUP_CAP - programmes.size).coerceAtLeast(0)
+                            )
+                            solvers.forEach { solver ->
+                                SolverRow(
+                                    solver = solver,
+                                    checkedDays = progress.solverDays[solver.id]?.size ?: 0,
+                                    isFavourite = true,
+                                    onFavourite = { vm.toggleFavourite(solver.id) },
+                                    onClick = { openSolver(solver) }
+                                )
+                            }
+                            if (savedCount > GROUP_CAP) {
+                                ExpandToggle(
+                                    expanded = showAllInLibrary,
+                                    moreLabel = "See all $savedCount",
+                                    onToggle = { showAllInLibrary = !showAllInLibrary }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                CategoryRow(
+                    title = "Puppy & new dog",
+                    count = curated.puppy.size + 1,
+                    open = openLibrary == "puppy",
+                    onClick = { toggleLibrary("puppy") }
                 )
+                if (openLibrary == "puppy") {
+                    Column(modifier = Modifier.padding(start = 14.dp)) {
+                        LinkRow(
+                            icon = PawIconName.Calendar,
+                            title = "Puppy calendar",
+                            meta = "",
+                            onClick = { nav(Route.PuppyCalendar) }
+                        )
+                        val shown = if (showAllInLibrary) curated.puppy
+                        else curated.puppy.take(GROUP_CAP)
+                        shown.forEach { programme ->
+                            ProgrammeRow(
+                                programme = programme,
+                                completed = programme.lessonIds.count {
+                                    it in progress.completedLessons
+                                },
+                                subtitle = null,
+                                totalMinutes = curated.programmeMinutes[programme.id],
+                                placeholderCount =
+                                    curated.programmePlaceholderCounts[programme.id] ?: 0,
+                                isFavourite = programme.id in favourites,
+                                onFavourite = { vm.toggleFavourite(programme.id) },
+                                onClick = { openProgramme(programme) }
+                            )
+                        }
+                        if (curated.puppy.size > GROUP_CAP) {
+                            ExpandToggle(
+                                expanded = showAllInLibrary,
+                                moreLabel = "See all ${curated.puppy.size}",
+                                onToggle = { showAllInLibrary = !showAllInLibrary }
+                            )
+                        }
+                    }
+                }
+
                 curated.deeperGroups.forEach { (group, programmes) ->
-                    val open = openDeeperGroup == group
+                    val key = "deeper:$group"
                     CategoryRow(
                         title = group,
                         count = programmes.size,
-                        open = open,
-                        onClick = {
-                            openDeeperGroup = if (open) null else group
-                            showAllInDeeperGroup = false
-                        }
+                        open = openLibrary == key,
+                        onClick = { toggleLibrary(key) }
                     )
-                    if (open) {
-                        val shown = if (showAllInDeeperGroup) programmes
+                    if (openLibrary == key) {
+                        val shown = if (showAllInLibrary) programmes
                         else programmes.take(GROUP_CAP)
                         Column(modifier = Modifier.padding(start = 14.dp)) {
                             shown.forEach { programme ->
@@ -485,112 +530,87 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             }
                             if (programmes.size > GROUP_CAP) {
                                 ExpandToggle(
-                                    expanded = showAllInDeeperGroup,
-                                    moreLabel = "Show all ${programmes.size}",
-                                    onToggle = {
-                                        showAllInDeeperGroup = !showAllInDeeperGroup
-                                    }
+                                    expanded = showAllInLibrary,
+                                    moreLabel = "See all ${programmes.size}",
+                                    onToggle = { showAllInLibrary = !showAllInLibrary }
                                 )
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // Reading: same category aggregation; health lives in Care.
-        item(key = "reading") {
-            Column {
-                ShelfHeader(
+                CategoryRow(
                     title = "Reading",
-                    meta = "${curated.reading.size}"
+                    count = curated.reading.size,
+                    open = openLibrary == "reading",
+                    onClick = { toggleLibrary("reading") }
                 )
-                readingGroups.forEach { (group, articles) ->
-                    val open = openReadingGroup == group
-                    CategoryRow(
-                        title = group,
-                        count = articles.size,
-                        open = open,
-                        onClick = {
-                            openReadingGroup = if (open) null else group
-                            showAllInReadingGroup = false
+                if (openLibrary == "reading") {
+                    val shown = if (showAllInLibrary) curated.reading
+                    else curated.reading.take(GROUP_CAP)
+                    Column(modifier = Modifier.padding(start = 14.dp)) {
+                        shown.forEach { article ->
+                            ArticleRow(
+                                article = article,
+                                isFavourite = article.id in favourites,
+                                onFavourite = { vm.toggleFavourite(article.id) },
+                                onClick = {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove
+                                    )
+                                    nav(Route.ArticleDetail(article.id))
+                                }
+                            )
                         }
-                    )
-                    if (open) {
-                        val shown = if (showAllInReadingGroup) articles
-                        else articles.take(GROUP_CAP)
-                        Column(modifier = Modifier.padding(start = 14.dp)) {
-                            shown.forEach { article ->
-                                ArticleRow(
-                                    article = article,
-                                    isFavourite = article.id in favourites,
-                                    onFavourite = { vm.toggleFavourite(article.id) },
-                                    onClick = {
-                                        haptics.performHapticFeedback(
-                                            HapticFeedbackType.TextHandleMove
-                                        )
-                                        nav(Route.ArticleDetail(article.id))
-                                    }
-                                )
-                            }
-                            if (articles.size > GROUP_CAP) {
-                                ExpandToggle(
-                                    expanded = showAllInReadingGroup,
-                                    moreLabel = "Show all ${articles.size}",
-                                    onToggle = {
-                                        showAllInReadingGroup = !showAllInReadingGroup
-                                    }
-                                )
-                            }
+                        if (curated.reading.size > GROUP_CAP) {
+                            ExpandToggle(
+                                expanded = showAllInLibrary,
+                                moreLabel = "See all ${curated.reading.size}",
+                                onToggle = { showAllInLibrary = !showAllInLibrary }
+                            )
                         }
                     }
                 }
-            }
-        }
 
-        // Breeds: full guides up front, Search covers every breed.
-        item(key = "breeds") {
-            Column {
-                ShelfHeader(
+                // Breeds: full guides only; Search covers every breed.
+                CategoryRow(
                     title = "Breeds",
-                    meta = "${content.breeds.size}"
+                    count = curated.breeds.size,
+                    open = openLibrary == "breeds",
+                    onClick = { toggleLibrary("breeds") }
                 )
-                Spacer(Modifier.height(10.dp))
-                val shown = if (showMoreBreeds) curated.breeds.take(BREED_EXPANDED_CAP)
-                else curated.breeds.take(BREED_CAP)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(shown, key = { "breed-${it.id}" }) { breed ->
-                        BreedCard(
-                            breed = breed,
-                            isFavourite = breed.id in favourites,
-                            onFavourite = { vm.toggleFavourite(breed.id) },
-                            onClick = {
-                                haptics.performHapticFeedback(
-                                    HapticFeedbackType.TextHandleMove
-                                )
-                                nav(Route.BreedDetail(breed.id))
-                            }
+                if (openLibrary == "breeds") {
+                    Spacer(Modifier.height(10.dp))
+                    val shown = if (showAllInLibrary) curated.breeds
+                    else curated.breeds.take(BREED_CAP)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(shown, key = { "breed-${it.id}" }) { breed ->
+                            BreedCard(
+                                breed = breed,
+                                isFavourite = breed.id in favourites,
+                                onFavourite = { vm.toggleFavourite(breed.id) },
+                                onClick = {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove
+                                    )
+                                    nav(Route.BreedDetail(breed.id))
+                                }
+                            )
+                        }
+                    }
+                    if (curated.breeds.size > BREED_CAP) {
+                        ExpandToggle(
+                            expanded = showAllInLibrary,
+                            moreLabel = "See all ${curated.breeds.size}",
+                            onToggle = { showAllInLibrary = !showAllInLibrary }
                         )
                     }
                 }
-                ExpandToggle(
-                    expanded = showMoreBreeds,
-                    moreLabel = "More breeds",
-                    onToggle = { showMoreBreeds = !showMoreBreeds }
-                )
-            }
-        }
 
-        // More hub dissolved (Lane D): Collections duplicated Saved,
-        // diary lives in Care, Wellness in Care, Breed-ID/Moments/
-        // Family-share/Trainer-audio were theatre. Games trains.
-        // No Content packs door (Lane A): videos auto-download.
-        item(key = "games") {
-            Column {
                 LinkRow(
                     icon = PawIconName.Star,
                     title = "Games",
-                    meta = "",
+                    meta = "3",
                     onClick = { nav(Route.Games) }
                 )
             }
@@ -645,12 +665,10 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
 // empty/bucket programmes are quarantined, duplicate titles keep the richest.
 // ---------------------------------------------------------------------------
 
-private const val PROBLEM_CAP = 6
-private const val COMMAND_CAP = 12
+private const val PROBLEM_CAP = 4
+private const val COMMAND_CAP = 6
 private const val GROUP_CAP = 5
-private const val PUPPY_CAP = 5
 private const val BREED_CAP = 8
-private const val BREED_EXPANDED_CAP = 24
 
 private val BUCKET_PROGRAMME_IDS = PlaceholderLessons.BUCKET_PROGRAMME_IDS
 
@@ -1169,6 +1187,7 @@ private fun PathCourseRow(
     isFirst: Boolean,
     isLast: Boolean,
     parallelLabel: String? = null,
+    isNext: Boolean = false,
     isFavourite: Boolean,
     onFavourite: () -> Unit,
     onClick: () -> Unit
@@ -1181,6 +1200,7 @@ private fun PathCourseRow(
         parallelLabel != null -> parallelLabel
         done -> "Done"
         current -> "You're here"
+        isNext -> "Next"
         else -> null
     }
     Row(
@@ -1229,18 +1249,18 @@ private fun PathCourseRow(
                     done -> PawIcon(
                         PawIconName.Check,
                         modifier = Modifier.size(15.dp),
-                        tint = Color.White
+                        tint = OnBerry
                     )
                     parallelLabel != null -> PawIcon(
                         PawIconName.Dog,
                         modifier = Modifier.size(16.dp),
-                        tint = Berry
+                        tint = OnBerrySoft
                     )
                     else -> Text(
                         text = "${entry.step}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        color = if (current) Color.White
+                        color = if (current) OnBerry
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1266,7 +1286,9 @@ private fun PathCourseRow(
                     text = shortStatus,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = Berry,
+                    color = if (shortStatus == "Next") {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else Berry,
                     maxLines = 1
                 )
             }
@@ -1308,9 +1330,9 @@ private fun programmeMeta(
     originalTitle: String? = null,
     level: String? = null
 ): String = buildList {
-    add("$total lesson${if (total == 1) "" else "s"}")
+    if (completed > 0) add("$completed/$total lessons")
+    else add("$total lesson${if (total == 1) "" else "s"}")
     if (totalMinutes != null && totalMinutes > 0) add("$totalMinutes min")
-    if (total > 0 && completed >= total) add("done")
     if (placeholderCount > 0) add("$placeholderCount not ready")
     level?.takeIf { it.isNotBlank() }?.let { add(it) }
 }.joinToString(" · ")
@@ -1443,6 +1465,7 @@ private fun problemIcon(title: String): PawIconName {
 @Composable
 private fun CommandCell(
     command: CommandItem,
+    isFavourite: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -1459,16 +1482,27 @@ private fun CommandCell(
                     "${command.minutes} minutes. How-to."
             }
     ) {
-        Text(
-            command.name,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                command.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (isFavourite) {
+                PawIcon(
+                    PawIconName.Heart,
+                    modifier = Modifier.size(16.dp),
+                    tint = Berry
+                )
+            }
+        }
         Spacer(Modifier.height(2.dp))
         Text(
-            text = "${command.minutes} min",
+            text = listOf(command.level, "${command.minutes} min")
+                .filter { it.isNotBlank() }.joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1550,7 +1584,8 @@ private fun ArticleRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "${article.minutes} min",
+                    listOf(article.category, "${article.minutes} min")
+                        .filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1643,6 +1678,7 @@ fun ProgrammeDetailScreen(
             .statusBarsPadding()
     ) {
         LazyColumn(
+            state = androidx.compose.foundation.lazy.rememberLazyListState(),
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -1682,8 +1718,9 @@ fun ProgrammeDetailScreen(
                             modifier = Modifier
                                 .size(150.dp)
                                 .alpha(if (programmeLocked) 0.55f else 1f),
-                            seed = programme.id.hashCode(),
-                            happy = true
+                            seed = artSeedFor(programme.id),
+                            context = ArtContext.Course,
+                            title = programme.title + " " + programme.category
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
@@ -1691,7 +1728,7 @@ fun ProgrammeDetailScreen(
                                 "${lessons.sumOf { it.minutes }} min",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Medium,
-                            color = Berry
+                            color = OnBerrySoft
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(

@@ -35,7 +35,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,7 +118,24 @@ fun PawCoachApp(vm: PawViewModel = viewModel()) {
                     withContext(Dispatchers.IO) { AutoDownloads.ensure(context, path) }
                 }
             }
-            val stack = remember { mutableStateListOf<Route>() }
+            // Saveable stack: rotation / process death restore the tab
+            // and route the owner was on, not a dump back at Today.
+            val stack = rememberSaveable(
+                saver = listSaver(
+                    save = { NavStack.encode(it) },
+                    restore = {
+                        mutableStateListOf<Route>().apply {
+                            addAll(NavStack.decode(it))
+                        }
+                    }
+                )
+            ) { mutableStateListOf<Route>() }
+            // Per-route saveable state (scroll, session reps/page, video
+            // position) survives tab switches and leaving/returning,
+            // because only the top route is composed. Onboarding and
+            // PlanSummary are excluded: a retained onboarding step=8
+            // would re-submit and create a duplicate dog.
+            val routeStateHolder = rememberSaveableStateHolder()
             LaunchedEffect(ui.loaded) {
                 if (stack.isEmpty()) {
                     stack.add(if (ui.user.onboarded) Route.Main(Tab.Today) else Route.Onboarding)
@@ -150,37 +169,14 @@ fun PawCoachApp(vm: PawViewModel = viewModel()) {
                         },
                         label = "route"
                     ) { route ->
-                        when (route) {
-                            Route.Onboarding -> OnboardingScreen(vm, nav)
-                            Route.PlanSummary -> PlanSummaryScreen(vm, nav)
-                            is Route.Main -> when (route.tab) {
-                                Tab.Today -> TodayScreen(vm, nav)
-                                Tab.Train -> TrainScreen(vm, nav)
-                                Tab.Dog -> DogScreen(vm, nav)
-                                Tab.Care -> CareScreen(vm, nav)
-                                Tab.Tools -> ToolsScreen(vm, nav)
+                        if (route == Route.Onboarding || route == Route.PlanSummary) {
+                            RouteContent(vm, route, nav, back)
+                        } else {
+                            routeStateHolder.SaveableStateProvider(
+                                key = NavStack.encode(listOf(route)).first()
+                            ) {
+                                RouteContent(vm, route, nav, back)
                             }
-                            is Route.ProgrammeDetail -> ProgrammeDetailScreen(vm, route.id, nav, back)
-                            is Route.Session -> SessionScreen(vm, route.lessonId, nav, back)
-                            is Route.SolverDetail -> SolverScreen(vm, route.id, nav, back)
-                            is Route.ArticleDetail -> ArticleScreen(vm, route.id, nav, back)
-                            is Route.BreedDetail -> BreedScreen(vm, route.id, nav, back)
-                            is Route.Exam -> ExamScreen(vm, nav, back, programmeId = route.programmeId, examId = route.examId)
-                            Route.Paywall -> PaywallScreen(vm, nav, back)
-                            Route.Settings -> SettingsScreen(vm, nav, back)
-                            Route.Walk -> WalkScreen(vm, nav, back)
-                            Route.PackManager -> com.krish.pawcoach.ui.screens.PackManagerRoute(vm, back)
-                            Route.Search -> com.krish.pawcoach.ui.screens.CatalogueSearchRoute(vm, nav, back)
-                            Route.Collections -> com.krish.pawcoach.ui.screens.CollectionsRoute(vm, nav, back)
-                            Route.PuppyCalendar -> com.krish.pawcoach.ui.screens.PuppyCalendarRoute(vm, nav, back)
-                            Route.BehaviourDiary -> com.krish.pawcoach.ui.screens.BehaviourDiaryRoute(vm, back)
-                            Route.Games -> com.krish.pawcoach.ui.screens.GamesRoute(vm, back)
-                            Route.BreedId -> com.krish.pawcoach.ui.screens.BreedIdRoute(vm, nav, back)
-                            Route.FamilyShare -> com.krish.pawcoach.ui.screens.FamilyShareRoute(vm, back)
-                            Route.Moments -> com.krish.pawcoach.ui.screens.MomentsRoute(vm, back)
-                            Route.TrainerAudio -> com.krish.pawcoach.ui.screens.TrainerAudioRoute(vm, back)
-                            Route.WellnessTrends -> com.krish.pawcoach.ui.screens.WellnessTrendsRoute(vm, back)
-                            is Route.LessonVideo -> com.krish.pawcoach.ui.screens.LessonVideoRoute(vm, route.lessonId, nav, back)
                         }
                     }
                 }
@@ -189,6 +185,47 @@ fun PawCoachApp(vm: PawViewModel = viewModel()) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RouteContent(
+    vm: PawViewModel,
+    route: Route,
+    nav: (Route) -> Unit,
+    back: () -> Unit
+) {
+    when (route) {
+        Route.Onboarding -> OnboardingScreen(vm, nav)
+        Route.PlanSummary -> PlanSummaryScreen(vm, nav)
+        is Route.Main -> when (route.tab) {
+            Tab.Today -> TodayScreen(vm, nav)
+            Tab.Train -> TrainScreen(vm, nav)
+            Tab.Dog -> DogScreen(vm, nav)
+            Tab.Care -> CareScreen(vm, nav)
+            Tab.Tools -> ToolsScreen(vm, nav)
+        }
+        is Route.ProgrammeDetail -> ProgrammeDetailScreen(vm, route.id, nav, back)
+        is Route.Session -> SessionScreen(vm, route.lessonId, nav, back)
+        is Route.SolverDetail -> SolverScreen(vm, route.id, nav, back)
+        is Route.ArticleDetail -> ArticleScreen(vm, route.id, nav, back)
+        is Route.BreedDetail -> BreedScreen(vm, route.id, nav, back)
+        is Route.Exam -> ExamScreen(vm, nav, back, programmeId = route.programmeId, examId = route.examId)
+        Route.Paywall -> PaywallScreen(vm, nav, back)
+        Route.Settings -> SettingsScreen(vm, nav, back)
+        Route.Walk -> WalkScreen(vm, nav, back)
+        Route.PackManager -> com.krish.pawcoach.ui.screens.PackManagerRoute(vm, back)
+        Route.Search -> com.krish.pawcoach.ui.screens.CatalogueSearchRoute(vm, nav, back)
+        Route.Collections -> com.krish.pawcoach.ui.screens.CollectionsRoute(vm, nav, back)
+        Route.PuppyCalendar -> com.krish.pawcoach.ui.screens.PuppyCalendarRoute(vm, nav, back)
+        Route.BehaviourDiary -> com.krish.pawcoach.ui.screens.BehaviourDiaryRoute(vm, back)
+        Route.Games -> com.krish.pawcoach.ui.screens.GamesRoute(vm, back)
+        Route.BreedId -> com.krish.pawcoach.ui.screens.BreedIdRoute(vm, nav, back)
+        Route.FamilyShare -> com.krish.pawcoach.ui.screens.FamilyShareRoute(vm, back)
+        Route.Moments -> com.krish.pawcoach.ui.screens.MomentsRoute(vm, back)
+        Route.TrainerAudio -> com.krish.pawcoach.ui.screens.TrainerAudioRoute(vm, back)
+        Route.WellnessTrends -> com.krish.pawcoach.ui.screens.WellnessTrendsRoute(vm, back)
+        is Route.LessonVideo -> com.krish.pawcoach.ui.screens.LessonVideoRoute(vm, route.lessonId, nav, back)
     }
 }
 

@@ -72,18 +72,22 @@ import com.krish.pawcoach.data.Exams
 import com.krish.pawcoach.data.Logic
 import com.krish.pawcoach.data.Programme
 import com.krish.pawcoach.data.ProtocolDay
+import com.krish.pawcoach.data.SolverGate
 import com.krish.pawcoach.data.SolverRoute
 import com.krish.pawcoach.data.SolverSafety
 import com.krish.pawcoach.platform.MediaEngine
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.CelebrationBurst
+import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogIllustration
+import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.ArticlePackImage
+import com.krish.pawcoach.ui.components.BreedPackImage
 import com.krish.pawcoach.ui.components.LockBadge
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
@@ -438,7 +442,10 @@ internal fun FilterTab(text: String, selected: Boolean, onClick: () -> Unit) {
 // Order is locked: title, safety (complete, never paywalled), tonight's
 // step, quick check, outcome, protocol days as numbered rows. Tonight is
 // the first unchecked protocol day; it is withheld when the assessment
-// routes to safety-first or the protocol is Premium-locked.
+// routes to safety-first or the protocol is Premium-locked. Marking any
+// day done is gated behind the red-flag check (SolverSafety.gate): no
+// completion before the check is answered, and a professional-first red
+// flag (e.g. biting) keeps completion paused behind safety-first.
 
 @Composable
 fun SolverScreen(
@@ -482,10 +489,13 @@ fun SolverScreen(
     val outcome = SolverSafety.evaluate(solver, answers)
     val isFavourite = solver.id in progress.favourites
     val tonight = solver.protocol.firstOrNull { it.day !in checkedDays }
-    val showTonight = !protocolLocked &&
+    val gate = SolverSafety.gate(solver, answers)
+    val canMarkDone = gate == SolverGate.OPEN
+    val showTonight = !protocolLocked && canMarkDone &&
         outcome.route != SolverRoute.SAFETY_FIRST && tonight != null
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -512,12 +522,16 @@ fun SolverScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Mood/motif from the solver's own title: biting and
+                    // reactivity get a calm, serious dog and a shield —
+                    // never the grinning poster dog.
                     DogIllustration(
                         modifier = Modifier
-                            .size(88.dp)
+                            .size(104.dp)
                             .alpha(if (protocolLocked) 0.55f else 1f),
-                        seed = solver.id.hashCode(),
-                        happy = !protocolLocked
+                        seed = artSeedFor(solver.id),
+                        context = ArtContext.Solver,
+                        title = solver.title
                     )
                 }
             }
@@ -566,10 +580,13 @@ fun SolverScreen(
                     PrimaryButton(
                         text = "Mark Day ${tonight.day} done",
                         modifier = Modifier.fillMaxWidth(),
+                        enabled = canMarkDone,
                         icon = PawIconName.Check
                     ) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        vm.toggleSolverDay(solver.id, tonight.day)
+                        if (canMarkDone) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            vm.toggleSolverDay(solver.id, tonight.day)
+                        }
                     }
                     val linkedLesson = ui.content.lesson(tonight.lessonId)
                     if (linkedLesson != null) {
@@ -589,6 +606,33 @@ fun SolverScreen(
                                 .padding(vertical = 12.dp)
                         )
                     }
+                }
+            }
+        }
+
+        // Check not answered yet: Tonight's task and Mark-done stay
+        // withheld; the check below is the only next step. (A
+        // professional-first red flag needs no placeholder here — the
+        // safety referral and paused protocol below carry it.)
+        if (!protocolLocked && gate == SolverGate.ANSWER_CHECK_FIRST &&
+            tonight != null
+        ) {
+            item(key = "tonight-gated") {
+                Column {
+                    NotebookHead(
+                        title = "Tonight",
+                        meta = "Day ${tonight.day} of ${solver.protocol.size}"
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Check first.",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    MetaLine(
+                        "${answers.size}/${solver.assessment.size} answered"
+                    )
                 }
             }
         }
@@ -711,6 +755,16 @@ text = "Start Day 1.",
                             "${checkedDays.size}/${solver.protocol.size}"
                         }
                     )
+                    if (!canMarkDone && solver.protocol.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        MetaLine(
+                            if (gate == SolverGate.PROFESSIONAL_FIRST) {
+                                "Paused. Professional help first."
+                            } else {
+                                "Check first."
+                            }
+                        )
+                    }
                     if (solver.protocol.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
                         LeadLine(
@@ -733,17 +787,29 @@ text = "Start Day 1.",
                     protocolDay = protocolDay,
                     dogName = dogName,
                     checked = protocolDay.day in checkedDays,
-                    isTonight = tonight?.day == protocolDay.day,
+                    isTonight = showTonight && tonight?.day == protocolDay.day,
+                    // Undo is never gated; checking on is (SolverSafety).
+                    toggleEnabled = SolverSafety.canToggleDay(
+                        solver, answers,
+                        currentlyChecked = protocolDay.day in checkedDays
+                    ),
+                    gate = gate,
                     linkedLessonTitle = linkedLesson?.title,
                     onToggle = {
-                        haptics.performHapticFeedback(
-                            if (protocolDay.day in checkedDays) {
-                                HapticFeedbackType.TextHandleMove
-                            } else {
-                                HapticFeedbackType.LongPress
-                            }
-                        )
-                        vm.toggleSolverDay(solver.id, protocolDay.day)
+                        if (SolverSafety.canToggleDay(
+                                solver, answers,
+                                currentlyChecked = protocolDay.day in checkedDays
+                            )
+                        ) {
+                            haptics.performHapticFeedback(
+                                if (protocolDay.day in checkedDays) {
+                                    HapticFeedbackType.TextHandleMove
+                                } else {
+                                    HapticFeedbackType.LongPress
+                                }
+                            )
+                            vm.toggleSolverDay(solver.id, protocolDay.day)
+                        }
                     },
                     onOpenLesson = linkedLesson?.let { lesson ->
                         {
@@ -768,6 +834,8 @@ private fun ProtocolDayRow(
     dogName: String,
     checked: Boolean,
     isTonight: Boolean,
+    toggleEnabled: Boolean,
+    gate: SolverGate,
     linkedLessonTitle: String?,
     onToggle: () -> Unit,
     onOpenLesson: (() -> Unit)?
@@ -782,17 +850,27 @@ private fun ProtocolDayRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
+                    .alpha(if (toggleEnabled) 1f else 0.45f)
                     .clip(CircleShape)
                     .background(
                         if (checked) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.surfaceVariant
                     )
-                    .clickable(role = Role.Checkbox, onClick = onToggle)
+                    .clickable(
+                        role = Role.Checkbox,
+                        enabled = toggleEnabled,
+                        onClick = onToggle
+                    )
                     .semantics {
-                        contentDescription = if (checked) {
-                            "Day ${protocolDay.day} complete, tap to undo"
-                        } else {
-                            "Mark day ${protocolDay.day} complete"
+                        contentDescription = when {
+                            checked ->
+                                "Day ${protocolDay.day} complete, tap to undo"
+                            !toggleEnabled &&
+                                gate == SolverGate.PROFESSIONAL_FIRST ->
+                                "Day ${protocolDay.day} paused, professional help first"
+                            !toggleEnabled ->
+                                "Day ${protocolDay.day} locked, answer the check first"
+                            else -> "Mark day ${protocolDay.day} complete"
                         }
                     },
                 contentAlignment = Alignment.Center
@@ -918,6 +996,7 @@ fun ArticleScreen(
         .take(3)
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -946,6 +1025,7 @@ fun ArticleScreen(
                 ArticlePackImage(
                     articleId = article.id,
                     contentDescription = article.title,
+                    title = article.title,
                     modifier = Modifier.fillMaxWidth().height(200.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .alpha(if (locked) 0.55f else 1f)
@@ -1136,6 +1216,7 @@ fun BreedScreen(
         !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -1160,10 +1241,16 @@ fun BreedScreen(
                     }
                 )
                 Spacer(Modifier.height(8.dp))
-                DogIllustration(
-                    modifier = Modifier.size(120.dp),
-                    seed = breed.id.hashCode(),
-                    happy = true
+                // Real breed photo when its pack lands; until then a dog
+                // with this breed's coat, ears and snout — not a seed.
+                BreedPackImage(
+                    breedId = breed.id,
+                    breedName = breed.name,
+                    contentDescription = breed.name,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(208.dp)
+                        .clip(RoundedCornerShape(20.dp))
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -1248,8 +1335,9 @@ fun BreedScreen(
                             modifier = Modifier
                                 .size(64.dp)
                                 .alpha(if (programmeLocked) 0.55f else 1f),
-                            seed = programme.id.hashCode(),
-                            happy = true
+                            seed = artSeedFor(programme.id),
+                            context = ArtContext.Course,
+                            title = programme.title + " " + programme.category
                         )
                         Spacer(Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -1538,6 +1626,7 @@ private fun ExamCatalogue(
             )
         } else {
             LazyColumn(
+                state = androidx.compose.foundation.lazy.rememberLazyListState(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {

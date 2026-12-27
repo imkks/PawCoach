@@ -23,7 +23,9 @@ import kotlin.random.Random
  * - [soothingStart]/[soothingStop]: a soft brown-noise "breathing" pad.
  *
  * All entry points are safe to call repeatedly and from the main thread;
- * streaming tones are written from a background thread.
+ * streaming tones are written from a background thread. There is no
+ * in-app mute setting; sounds use USAGE_MEDIA, so the system media
+ * volume (and silent/vibrate mode) governs them.
  */
 object PawAudio {
 
@@ -55,15 +57,27 @@ object PawAudio {
                 .setMaxStreams(4)
                 .setAudioAttributes(attrs)
                 .build()
-            pool.setOnLoadCompleteListener { _, sampleId, status ->
-                if (status == 0 && sampleId == clickSoundId) {
-                    clickLoaded = true
-                }
+            pool.setOnLoadCompleteListener { _, _, status ->
+                // Only one sample is ever loaded into this pool, so a
+                // successful load is the clicker. (Comparing against
+                // clickSoundId raced its assignment after load().)
+                if (status == 0) clickLoaded = true
             }
             clickSoundId = pool.load(context.applicationContext, R.raw.clicker, 1)
+            if (clickSoundId == 0) {
+                // Load refused: drop the pool so a later preload retries
+                // instead of synth-fallback forever.
+                pool.release()
+                clickLoaded = false
+                return
+            }
             clickPool = pool
         } catch (_: Exception) {
-            // Fall back silently to synthesised PCM click.
+            // Fall back silently to synthesised PCM click; leave the
+            // pool unset so the next preload/click can retry.
+            clickPool = null
+            clickSoundId = 0
+            clickLoaded = false
         }
     }
 

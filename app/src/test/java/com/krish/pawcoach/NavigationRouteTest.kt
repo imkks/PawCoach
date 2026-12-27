@@ -503,4 +503,46 @@ class NavigationRouteTest {
         )
         assertEquals(listOf(Route.PlanSummary), NavStack.back(plan))
     }
+
+    @Test
+    fun tabRootBackGoesToTodayAndStackRoundTrips() {
+        for (tab in Tab.entries) {
+            val root = listOf(Route.Main(tab))
+            if (tab == Tab.Today) {
+                assertFalse(NavStack.canGoBack(root))
+                assertEquals(root, NavStack.back(root))
+            } else {
+                assertTrue("$tab root back must be handled", NavStack.canGoBack(root))
+                assertEquals(listOf(Route.Main(Tab.Today)), NavStack.back(root))
+            }
+        }
+        // Detail over a tab root pops to the tab, then Back goes Today.
+        val stack = pushAll(Route.Main(Tab.Care), Route.Settings)
+        assertEquals(listOf(Route.Main(Tab.Care)), NavStack.back(stack))
+        assertEquals(
+            listOf(Route.Main(Tab.Today)),
+            NavStack.back(NavStack.back(stack))
+        )
+        // Onboarding root: inner steps handle Back; welcome may exit.
+        assertFalse(NavStack.canGoBack(listOf(Route.Onboarding)))
+
+        // rememberSaveable encoding: every route shape round-trips,
+        // junk entries are dropped instead of crashing restore.
+        val everyRoute = listOf(
+            Route.Onboarding, Route.PlanSummary, Route.Main(Tab.Tools),
+            Route.ProgrammeDetail("gd-prog-basic"), Route.Session("l1"),
+            Route.SolverDetail("s1"), Route.ArticleDetail("a1"),
+            Route.BreedDetail("b1"), Route.Exam(), Route.Exam("p1", "e1"),
+            Route.Paywall, Route.Settings, Route.Walk, Route.PackManager,
+            Route.Search, Route.Collections, Route.PuppyCalendar,
+            Route.BehaviourDiary, Route.Games, Route.BreedId,
+            Route.FamilyShare, Route.Moments, Route.TrainerAudio,
+            Route.WellnessTrends, Route.LessonVideo("l1")
+        )
+        assertEquals(everyRoute, NavStack.decode(NavStack.encode(everyRoute)))
+        assertEquals(
+            listOf(Route.Main(Tab.Today)),
+            NavStack.decode(listOf("junk", "main|Today", "session|"))
+        )
+    }
 }

@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +51,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,15 +71,20 @@ import com.krish.pawcoach.data.LessonKind
 import com.krish.pawcoach.data.LessonVideoStatus
 import com.krish.pawcoach.data.LessonStep
 import com.krish.pawcoach.data.PlaceholderLessons
+import com.krish.pawcoach.data.RepTarget
 import com.krish.pawcoach.data.Programme
 import com.krish.pawcoach.platform.AutoDownloads
 import com.krish.pawcoach.platform.FeatureFlags
 import com.krish.pawcoach.platform.MediaEngine
+import com.krish.pawcoach.platform.PawAudio
 import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.CelebrationBurst
+import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogIllustration
+import com.krish.pawcoach.ui.art.DogMood
+import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.EmptyState
@@ -93,6 +102,11 @@ import kotlinx.coroutines.withContext
 // visible, reps dots + big Click, timer quiet, tips collapsed, step
 // progress on the lead line. Recap/reading lessons say watch/read.
 // Logic, sequencing and completion are unchanged.
+// P0 night lane: Click is pinned in a dock above Back/Next (always above
+// the fold, thumb reach while holding leash/treats), plays the real
+// clicker sample via PawAudio (SoundPool, synth fallback), and the
+// screen stays on for the session. No mute setting exists in the app;
+// the click follows the system media volume (USAGE_MEDIA).
 
 @Composable
 fun SessionScreen(
@@ -103,6 +117,8 @@ fun SessionScreen(
 ) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
 
     if (!ui.loaded) {
@@ -157,14 +173,24 @@ fun SessionScreen(
     }
     val pageCount = steps.size + 1 // final page is feedback
     val pagerState = rememberPagerState(pageCount = { pageCount })
-    val reps = remember(lesson.id) {
+    // Saveable (+ MainActivity's per-route holder): reps, feedback and
+    // timer survive rotation, process death, and a trip to the video
+    // player and back. `completed` stays plain remember so revisiting
+    // a finished lesson opens the steps, not the celebration.
+    val reps = rememberSaveable(
+        lesson.id,
+        saver = listSaver(
+            save = { it.toList() },
+            restore = { mutableStateListOf<Int>().apply { addAll(it) } }
+        )
+    ) {
         mutableStateListOf<Int>().apply { repeat(steps.size) { add(0) } }
     }
-    var feedback by remember(lesson.id) { mutableStateOf("") }
+    var feedback by rememberSaveable(lesson.id) { mutableStateOf("") }
     var completed by remember(lesson.id) { mutableStateOf(false) }
     var burst by remember(lesson.id) { mutableIntStateOf(0) }
-    var seconds by remember(lesson.id) { mutableIntStateOf(0) }
-    var timerRunning by remember(lesson.id) { mutableStateOf(true) }
+    var seconds by rememberSaveable(lesson.id) { mutableIntStateOf(0) }
+    var timerRunning by rememberSaveable(lesson.id) { mutableStateOf(true) }
 
     val programmeLessons = ui.content.programme(lesson.programmeId)
         ?.let { ui.content.lessonsOf(it) }
@@ -203,6 +229,15 @@ fun SessionScreen(
             delay(1000)
             seconds += 1
         }
+    }
+
+    // Hands are on the dog, not the phone: keep the screen on for the
+    // session and preload the clicker sample so the first Click is the
+    // real sound, not the synth fallback. Both release on leaving.
+    DisposableEffect(context, view) {
+        PawAudio.preloadClicker(context)
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 
     AnimatedContent(
@@ -296,10 +331,6 @@ fun SessionScreen(
                             step = steps[page],
                             stepIndex = page,
                             dogName = dog?.name ?: "your dog",
-                            repsDone = reps.getOrElse(page) { 0 },
-                            onRepsChange = { newValue ->
-                                if (page in reps.indices) reps[page] = newValue
-                            },
                             captionRecap = isCaptionRecapLesson(lesson.id)
                         )
                     } else {
@@ -316,6 +347,33 @@ fun SessionScreen(
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 16.dp)
                 ) {
+                    // One primary per screen: Click on drill steps; Next
+                    // only leads on read/recap. Click is pinned here so
+                    // it is always above the fold.
+                    val drillStep = pagerState.currentPage < steps.size &&
+                        !isCaptionRecapLesson(lesson.id) &&
+                        CourseGuide.lesson(lesson.id)?.kind != LessonKind.UNDERSTAND
+                    if (drillStep) {
+                        val page = pagerState.currentPage
+                        ClickDock(
+                            step = steps[page],
+                            repsDone = reps.getOrElse(page) { 0 },
+                            onClick = {
+                                // Sound first: the click marks the
+                                // moment, the count follows.
+                                PawAudio.click(context)
+                                if (page in reps.indices) {
+                                    reps[page] = (reps[page] + 1).coerceAtMost(999)
+                                }
+                            },
+                            onUndo = {
+                                if (page in reps.indices) {
+                                    reps[page] = (reps[page] - 1).coerceAtLeast(0)
+                                }
+                            }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
                     if (pagerState.currentPage < steps.size) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (pagerState.currentPage > 0) {
@@ -329,10 +387,6 @@ fun SessionScreen(
                                     }
                                 }
                             }
-                            // One primary per screen: Click on drill
-                            // steps; Next only leads on read/recap.
-                            val drillStep = !isCaptionRecapLesson(lesson.id) &&
-                                CourseGuide.lesson(lesson.id)?.kind != LessonKind.UNDERSTAND
                             if (drillStep) {
                                 SecondaryButton(
                                     text = if (pagerState.currentPage == steps.lastIndex) {
@@ -483,16 +537,10 @@ private fun StepPage(
     step: LessonStep,
     stepIndex: Int,
     dogName: String,
-    repsDone: Int,
-    onRepsChange: (Int) -> Unit,
     // Caption-only lessons (e.g. Emotions): the "steps" are captions for
     // the video, so present them as a recap — no drill framing, no reps.
     captionRecap: Boolean = false
 ) {
-    val haptics = LocalHapticFeedback.current
-    val target = remember(step.reps) {
-        step.reps.filter { it.isDigit() }.toIntOrNull()?.coerceIn(1, 99) ?: 0
-    }
     val reading = captionRecap ||
         CourseGuide.lesson(lessonId)?.kind == LessonKind.UNDERSTAND
     val stepTitle = PlaceholderLessons.stepHeadline(step, stepIndex)
@@ -514,7 +562,10 @@ private fun StepPage(
             contentDescription = stepTitle,
             modifier = Modifier.fillMaxWidth().height(220.dp)
                 .clip(RoundedCornerShape(16.dp)),
-            seed = stepIndex * 7 + dogName.hashCode()
+            // Seeded by lesson+step, titled by both: every step of a
+            // biting lesson stays serious, and no two lessons share a dog.
+            seed = artSeedFor("$lessonId:${stepIndex + 1}"),
+            title = lesson.title + " " + stepTitle
         )
         Spacer(Modifier.height(20.dp))
 
@@ -565,70 +616,90 @@ private fun StepPage(
             NotebookRule()
         }
 
-        // No reps counter on caption-recap or reading lessons: no drill.
-        if (!reading) {
-            Spacer(Modifier.height(24.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (target in 1..12) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(target) { dot ->
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (dot < repsDone) {
-                                            MaterialTheme.colorScheme.inversePrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant
-                                        }
-                                    )
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(16.dp))
-                }
-                MetaLine(
-                    text = when {
-                        target > 0 && repsDone >= target -> "$repsDone/$target done"
-                        target > 0 -> "$repsDone/$target"
-                        step.reps.isNotBlank() -> step.reps
-                        else -> "$repsDone reps"
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                if (repsDone > 0) {
-                    Text(
-                        text = "Undo",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clickable(role = Role.Button) {
-                                haptics.performHapticFeedback(
-                                    HapticFeedbackType.TextHandleMove
+        // Reps + Click live in the pinned ClickDock below the pager
+        // (drill steps only), never buried in this scroll.
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+private fun repTarget(step: LessonStep): Int = RepTarget.parse(step.reps)
+
+/**
+ * Pinned reps + Click dock: dots, count, Undo, one big Click. Always
+ * above the fold on drill steps; absent on read/recap/feedback pages.
+ * The click sound itself is fired by the caller (PawAudio.click) before
+ * the count moves; PrimaryButton supplies the haptic.
+ */
+@Composable
+private fun ClickDock(
+    step: LessonStep,
+    repsDone: Int,
+    onClick: () -> Unit,
+    onUndo: () -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    val target = remember(step.reps) { repTarget(step) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (target in 1..12) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    repeat(target) { dot ->
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (dot < repsDone) {
+                                        MaterialTheme.colorScheme.inversePrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    }
                                 )
-                                onRepsChange((repsDone - 1).coerceAtLeast(0))
-                            }
-                            .semantics { contentDescription = "Remove one rep" }
-                            .padding(horizontal = 8.dp, vertical = 12.dp)
-                    )
+                        )
+                    }
                 }
+                Spacer(Modifier.width(16.dp))
             }
-            Spacer(Modifier.height(8.dp))
-            // The treat-pouch moment: one big Click per good rep.
-            PrimaryButton(
-                text = "Click",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp),
-                icon = PawIconName.Sound
-            ) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onRepsChange((repsDone + 1).coerceAtMost(999))
+            MetaLine(
+                text = when {
+                    target > 0 && repsDone >= target -> "$repsDone/$target done"
+                    target > 0 -> "$repsDone/$target"
+                    step.reps.isNotBlank() -> step.reps
+                    else -> "$repsDone reps"
+                },
+                modifier = Modifier.weight(1f)
+            )
+            if (repsDone > 0) {
+                Text(
+                    text = "Undo",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) {
+                            haptics.performHapticFeedback(
+                                HapticFeedbackType.TextHandleMove
+                            )
+                            onUndo()
+                        }
+                        .semantics { contentDescription = "Remove one rep" }
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                )
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
+        // The treat-pouch moment: one big Click per good rep.
+        PrimaryButton(
+            text = "Click",
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .semantics {
+                    contentDescription = "Click, mark one good rep"
+                },
+            icon = PawIconName.Sound,
+            onClick = onClick
+        )
     }
 }
 
@@ -647,8 +718,9 @@ private fun FeedbackPage(
     ) {
         DogIllustration(
             modifier = Modifier.size(104.dp),
-            seed = dogName.hashCode(),
-            happy = true
+            seed = artSeedFor(dogName),
+            mood = DogMood.Focused,
+            context = ArtContext.Profile
         )
         Spacer(Modifier.height(16.dp))
         Text(
@@ -705,8 +777,9 @@ private fun CelebrationScreen(
         ) {
             DogIllustration(
                 modifier = Modifier.size(132.dp),
-                seed = lesson.id.hashCode(),
-                happy = true
+                seed = artSeedFor(lesson.id),
+                mood = DogMood.Joyful,
+                context = ArtContext.Celebration
             )
             Spacer(Modifier.height(16.dp))
             Text(
@@ -804,8 +877,9 @@ private fun PlaceholderLessonScreen(
         Spacer(Modifier.height(24.dp))
         DogIllustration(
             modifier = Modifier.size(120.dp).alpha(0.55f),
-            seed = lesson.id.hashCode(),
-            happy = true
+            seed = artSeedFor(lesson.id),
+            context = ArtContext.Lesson,
+            title = lesson.title
         )
         Spacer(Modifier.height(16.dp))
         Text(
@@ -850,8 +924,9 @@ private fun LockedSession(
         Spacer(Modifier.height(24.dp))
         DogIllustration(
             modifier = Modifier.size(120.dp).alpha(0.55f),
-            seed = lesson.id.hashCode(),
-            happy = true
+            seed = artSeedFor(lesson.id),
+            context = ArtContext.Lesson,
+            title = lesson.title
         )
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -891,7 +966,7 @@ private fun LoadingState() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        DogIllustration(modifier = Modifier.size(96.dp), seed = 5, happy = true)
+        DogIllustration(modifier = Modifier.size(96.dp), seed = 5, mood = DogMood.Resting, context = ArtContext.Empty)
         Spacer(Modifier.height(16.dp))
         CircularProgressIndicator()
         Spacer(Modifier.height(16.dp))

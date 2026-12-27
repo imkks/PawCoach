@@ -164,6 +164,22 @@ data class PawTokens(
             PawThemeChoice.BiscuitAndBerry -> Color(0xFF9E2A52)
         }
 
+    /**
+     * Hero surface + its text/accent roles. Heroes must use these, never
+     * a hardcoded light accent/soft pair: the old fixed Berry
+     * (0xFF9E2A52) on a dark surface is 2.4:1 and fixed BerrySoft
+     * (0xFFF7E8EE) under dark-mode ink is ~1:1. Token pairs, all themes,
+     * both modes (WCAG contrast):
+     *  - [heroAccent] on paper/surface: 5.2:1 or better.
+     *  - [onHeroSurface] on [heroSurface]: 8.9:1 or better.
+     *  - ink / inkSoft on [heroSurface]: 5.8:1 or better (headline + meta).
+     * Accent text ON the hero surface uses [onHeroSurface], not
+     * [heroAccent] (signal on signalSoft is only ~4.5:1).
+     */
+    val heroSurface: Color get() = signalSoft
+    val onHeroSurface: Color get() = onSignalSoft
+    val heroAccent: Color get() = signal
+
 }
 
 /**

@@ -71,7 +71,10 @@ import com.krish.pawcoach.platform.AutoDownloads
 import com.krish.pawcoach.platform.MediaEngine
 import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.platform.PackReady
+import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogIllustration
+import com.krish.pawcoach.ui.art.DogMood
+import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PackImageFallback
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
@@ -319,6 +322,8 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: PawIconName? = null,
+    /** On the deep hero surface: berry fill, the treat-pouch moment. */
+    onDeep: Boolean = false,
     onClick: () -> Unit
 ) {
     val tokens = LocalPawTokens.current
@@ -331,7 +336,7 @@ fun PrimaryButton(
             .heightIn(min = PawSpacing.actionHeight)
             .pressScale(scale)
             .clip(shape)
-            .background(if (enabled) tokens.primaryFill else tokens.quietSoft)
+            .background(if (!enabled) tokens.quietSoft else if (onDeep) tokens.signal else tokens.primaryFill)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -353,7 +358,7 @@ fun PrimaryButton(
                     .size(8.dp)
                     .clip(CircleShape)
                     .background(
-                        if (enabled) tokens.accentOnPrimaryFill else tokens.quiet
+                        if (!enabled) tokens.quiet else if (onDeep) tokens.onSignal else tokens.accentOnPrimaryFill
                     )
             )
             Spacer(modifier = Modifier.width(PawSpacing.sm))
@@ -361,7 +366,7 @@ fun PrimaryButton(
                 PawIcon(
                     name = icon,
                     modifier = Modifier.size(PawIcons.size),
-                    tint = if (enabled) tokens.onPrimaryFill else tokens.quiet
+                    tint = if (!enabled) tokens.quiet else if (onDeep) tokens.onSignal else tokens.onPrimaryFill
                 )
                 Spacer(modifier = Modifier.width(PawSpacing.sm))
             }
@@ -369,7 +374,7 @@ fun PrimaryButton(
                 text = text.toSentenceCase(),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
-                color = if (enabled) tokens.onPrimaryFill else tokens.quiet,
+                color = if (!enabled) tokens.quiet else if (onDeep) tokens.onSignal else tokens.onPrimaryFill,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -735,7 +740,12 @@ fun EmptyState(
             .padding(horizontal = PawSpacing.xl, vertical = PawSpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        DogIllustration(seed = 2, happy = true, modifier = Modifier.size(128.dp))
+        DogIllustration(
+            seed = artSeedFor(title),
+            mood = DogMood.Resting,
+            context = ArtContext.Empty,
+            modifier = Modifier.size(128.dp)
+        )
         Spacer(modifier = Modifier.height(PawSpacing.lg))
         Text(
             text = title.toSentenceCase(),
@@ -786,14 +796,21 @@ fun PackImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    seed: Int = imageKey.hashCode(),
+    seed: Int = artSeedFor(imageKey),
     maxDimensionPx: Int = 1080,
     boostOnMissing: Boolean = true,
+    /** Fallback specificity: what this image is of, in the owner's words. */
+    context: ArtContext = ArtContext.Lesson,
+    title: String = "",
+    breedName: String = "",
     fallback: @Composable (Modifier) -> Unit = { slotModifier ->
         PackImageFallback(
             modifier = slotModifier,
             seed = seed,
-            contentDescription = contentDescription
+            contentDescription = contentDescription,
+            context = context,
+            title = title,
+            breedName = breedName
         )
     }
 ) {
@@ -840,7 +857,9 @@ fun StepPackImage(
     programmeId: String? = null,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
-    seed: Int = lessonId.hashCode() + stepNumber
+    seed: Int = artSeedFor("$lessonId:$stepNumber"),
+    /** Lesson + step titles: a biting step never gets a grinning dog. */
+    title: String = ""
 ) {
     val packId = programmeId?.let { PackManager.packIdForProgramme(it) }
     PackImage(
@@ -849,7 +868,9 @@ fun StepPackImage(
         resolve = { context -> MediaEngine.resolveStepImage(context, lessonId, stepNumber, packId) },
         contentDescription = contentDescription,
         modifier = modifier,
-        seed = seed
+        seed = seed,
+        context = ArtContext.Lesson,
+        title = title
     )
 }
 
@@ -864,7 +885,8 @@ fun ArticlePackImage(
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
     thumb: Boolean = false,
-    seed: Int = articleId.hashCode()
+    seed: Int = artSeedFor(articleId),
+    title: String = ""
 ) {
     PackImage(
         imageKey = if (thumb) "article-thumb:$articleId" else "article:$articleId",
@@ -876,7 +898,9 @@ fun ArticlePackImage(
         contentDescription = contentDescription,
         modifier = modifier,
         seed = seed,
-        maxDimensionPx = if (thumb) 480 else 1080
+        maxDimensionPx = if (thumb) 480 else 1080,
+        context = ArtContext.Article,
+        title = title.ifBlank { contentDescription ?: "" }
     )
 }
 
@@ -887,7 +911,8 @@ fun LessonCoverPackImage(
     programmeId: String? = null,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
-    seed: Int = lessonId.hashCode()
+    seed: Int = artSeedFor(lessonId),
+    title: String = ""
 ) {
     val packId = programmeId?.let { PackManager.packIdForProgramme(it) }
     PackImage(
@@ -897,7 +922,9 @@ fun LessonCoverPackImage(
         contentDescription = contentDescription,
         modifier = modifier,
         seed = seed,
-        maxDimensionPx = 720
+        maxDimensionPx = 720,
+        context = ArtContext.Lesson,
+        title = title.ifBlank { contentDescription ?: "" }
     )
 }
 
@@ -907,7 +934,7 @@ fun HealthTopicPackImage(
     topic: String,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
-    seed: Int = topic.hashCode()
+    seed: Int = artSeedFor(topic)
 ) {
     PackImage(
         imageKey = "health-topic:${topic.lowercase()}",
@@ -916,7 +943,9 @@ fun HealthTopicPackImage(
         contentDescription = contentDescription,
         modifier = modifier,
         seed = seed,
-        maxDimensionPx = 512
+        maxDimensionPx = 512,
+        context = ArtContext.Health,
+        title = topic
     )
 }
 
@@ -930,7 +959,8 @@ fun BreedPackImage(
     breedId: String,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
-    seed: Int = breedId.hashCode()
+    seed: Int = artSeedFor(breedId),
+    breedName: String = ""
 ) {
     PackImage(
         imageKey = "breed:$breedId",
@@ -940,7 +970,9 @@ fun BreedPackImage(
         modifier = modifier,
         seed = seed,
         maxDimensionPx = 720,
-        boostOnMissing = false
+        boostOnMissing = false,
+        context = ArtContext.Breed,
+        breedName = breedName.ifBlank { contentDescription ?: "" }
     )
 }
 

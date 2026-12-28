@@ -221,7 +221,7 @@ class SolverMediaTest {
         // Image-front tier: health, woofz-media, then solver-media
         // (not smallest-first — solver art waits for command art).
         assertEquals(
-            listOf("health-media.all", "woofz-media.all", "solver-media.all"),
+            listOf("health-media.all", "woofz-media.all", "solver-media.all", "scene-media.all"),
             AutoDownloadPlanner.imageFrontPackIds(entries)
         )
         assertEquals(
@@ -241,10 +241,10 @@ class SolverMediaTest {
         assertEquals(
             listOf(
                 "health-media.all", "woofz-media.all", "solver-media.all",
-                "gd-video.games", "breed-media.all",
+                "scene-media.all", "gd-video.games", "breed-media.all",
                 "gd-video.essential", "gd-video.basic"
             ),
-            queue.take(7)
+            queue.take(8)
         )
         assertEquals(queue.size, queue.toSet().size)
     }

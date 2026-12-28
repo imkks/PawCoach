@@ -184,7 +184,7 @@ class SolverMediaTest {
         assertTrue(entry.itemCount.contains("6 empty-state"))
         assertTrue(entry.status.contains("published on Cloudflare R2"))
         val ready = manifest.downloadable().filter { !it.isPlaceholder }
-        assertEquals(14, ready.size)
+        assertEquals(15, ready.size)
         assertTrue(ready.any { it.id == "solver-media.all" })
         assertTrue(AutoDownloadPlanner.isAutoDownloadable(entry))
         assertTrue(AutoDownloadPlanner.isBoostable(entry))

@@ -209,13 +209,15 @@ class PackTest {
         assertTrue("packs-manifest.json must exist", manifestFile.isFile)
         val registry = PackRegistry.parseManifest(manifestFile.readText(Charsets.UTF_8))
         val ready = registry.downloadable().filter { !it.isPlaceholder }
-        // 9 GoDog video + health-media + woofz-media + woofz-audio + breed-media + solver-media.
-        assertEquals(14, ready.size)
+        // 9 GoDog video + health-media + woofz-media + woofz-audio + breed-media + solver-media + scene-media.
+        assertEquals(15, ready.size)
         assertNotNull(registry.byId("woofz-media.all"))
         assertNotNull(registry.byId("woofz-audio.sfx"))
         assertNotNull(registry.byId("breed-media.all"))
         assertNotNull(registry.byId("solver-media.all"))
         assertTrue(ready.any { it.id == "solver-media.all" })
+        assertNotNull(registry.byId("scene-media.all"))
+        assertTrue(ready.any { it.id == "scene-media.all" })
         assertTrue(ready.all { it.sha256.length == 64 })
         assertTrue(ready.all { (it.estSizeMb ?: 0.0) > 0.0 })
         val basic = registry.byId("gd-video.basic")!!

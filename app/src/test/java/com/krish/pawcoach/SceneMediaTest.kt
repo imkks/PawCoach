@@ -23,7 +23,7 @@ import org.junit.Test
  * scene-media.all wiring (2026-12-28). Zip built — 1,932,877 B,
  * sha256 9c6e7d5f...74b4f, scene/<key>.webp x168 +
  * scene/commands/<id>.webp x22 + manifest.json — upload pending:
- * the packs-manifest entry stays a placeholder (ready stays 14,
+ * the packs-manifest entry stays a placeholder (ready 15,
  * never queues/boosts, Canvas/published fallback in every slot).
  * These tests pin the 100% mapping coverage against core-pack.json,
  * the paths, the category/hero keys and the placeholder posture.
@@ -198,25 +198,25 @@ class SceneMediaTest {
     }
 
     @Test
-    fun placeholderPostureNeverQueuesOrBoosts() {
+    fun publishedPostureQueuesAndBoosts() {
         val entry = manifest.byId("scene-media.all")
         assertNotNull(entry)
         entry!!
-        assertTrue(entry.isPlaceholder)
-        assertEquals("0.1.0-placeholder", entry.version)
-        assertEquals("", entry.sha256)
+        assertFalse(entry.isPlaceholder)
+        assertEquals("1.0.0", entry.version)
+        assertEquals("9c6e7d5fa5ea46f1b1e994b82a13a8425db9af572672a606118a5d5a95574b4f", entry.sha256)
         assertEquals("webp", entry.mediaTypes)
         assertEquals(1.84, entry.estSizeMb!!, 0.001)
-        assertTrue(entry.status.contains("placeholder"))
-        // Ready stays 14; scene joins only once published.
+        assertTrue(entry.status.contains("published"))
+        // Ready 15 including scene.
         val ready = manifest.downloadable().filter { !it.isPlaceholder }
-        assertEquals(14, ready.size)
-        assertTrue(ready.none { it.id == "scene-media.all" })
-        assertFalse(AutoDownloadPlanner.isAutoDownloadable(entry))
-        assertFalse(AutoDownloadPlanner.isBoostable(entry))
-        assertFalse(PackImagePaths.isImageOnlyPack(entry))
+        assertEquals(15, ready.size)
+        assertTrue(ready.any { it.id == "scene-media.all" })
+        assertTrue(AutoDownloadPlanner.isAutoDownloadable(entry))
+        assertTrue(AutoDownloadPlanner.isBoostable(entry))
+        assertTrue(PackImagePaths.isImageOnlyPack(entry))
         assertEquals(
-            PackState.Placeholder, migratePackState(null, entry).state
+            PackState.NotDownloaded, migratePackState(null, entry).state
         )
         val queue = AutoDownloadPlanner.queue(
             entries = manifest.entries,
@@ -228,9 +228,9 @@ class SceneMediaTest {
             ),
             imagePackIds = AutoDownloadPlanner.imagePackIds(manifest.entries)
         ).map { it.id }
-        assertFalse("scene-media.all" in queue)
-        assertEquals(14, queue.size)
-        assertFalse(
+        assertTrue("scene-media.all" in queue)
+        assertEquals(15, queue.size)
+        assertTrue(
             "scene-media.all" in
                 AutoDownloadPlanner.imageFrontPackIds(manifest.entries)
         )

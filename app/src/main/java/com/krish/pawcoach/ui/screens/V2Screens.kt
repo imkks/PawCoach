@@ -71,9 +71,11 @@ import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
 import com.krish.pawcoach.ui.components.ArticlePackImage
+import com.krish.pawcoach.ui.components.CommandPackImage
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
+import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.ProgressRing
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
@@ -903,11 +905,38 @@ private fun MediaThumb(
     )
     val slot = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
     when (media?.kind) {
-        MediaWiring.SearchMediaKind.LESSON_COVER,
-        MediaWiring.SearchMediaKind.PROGRAMME_COVER -> LessonCoverPackImage(
+        MediaWiring.SearchMediaKind.LESSON_COVER -> LessonCoverPackImage(
             lessonId = media.mediaId,
             programmeId = media.programmeId,
             contentDescription = null,
+            title = item.title,
+            boostOnMissing = false,
+            modifier = slot
+        )
+        MediaWiring.SearchMediaKind.PROGRAMME_COVER ->
+            if (MediaWiring.hasPublishedWoofzProgrammeCover(media.mediaId)) {
+                ProgrammeCoverPackImage(
+                    programmeId = media.mediaId,
+                    lessonIds = emptyList(),
+                    contentDescription = null,
+                    title = item.title,
+                    boostOnMissing = false,
+                    modifier = slot
+                )
+            } else {
+                LessonCoverPackImage(
+                    lessonId = media.mediaId,
+                    programmeId = media.programmeId,
+                    contentDescription = null,
+                    title = item.title,
+                    boostOnMissing = false,
+                    modifier = slot
+                )
+            }
+        MediaWiring.SearchMediaKind.COMMAND_ICON -> CommandPackImage(
+            commandId = media.mediaId,
+            contentDescription = null,
+            icon = true,
             title = item.title,
             boostOnMissing = false,
             modifier = slot

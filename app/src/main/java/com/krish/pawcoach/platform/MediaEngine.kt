@@ -371,6 +371,42 @@ class MediaEngine {
             context, com.krish.pawcoach.data.PackImagePaths.healthTopic(topic), packId
         )
 
+        /** Command cover inside woofz-media.all (`images/commands/<id>.webp`). */
+        fun resolveCommandImage(
+            context: Context,
+            commandId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.WOOFZ_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.commandCover(commandId), packId
+        )
+
+        /** Command icon inside woofz-media.all (`images/commands/<id>_icon.webp`). */
+        fun resolveCommandIcon(
+            context: Context,
+            commandId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.WOOFZ_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.commandIcon(commandId), packId
+        )
+
+        /** Programme or plan cover inside woofz-media.all (`images/programmes/<id>.webp`). */
+        fun resolveProgrammeImage(
+            context: Context,
+            programmeId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.WOOFZ_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.programmeCover(programmeId), packId
+        )
+
+        /** Sound effect MP3 inside woofz-audio.sfx (`audio/<name>.mp3`). */
+        fun resolveAudioSfx(
+            context: Context,
+            name: String
+        ): File? = resolveInPacks(context, com.krish.pawcoach.data.PackImagePaths.WOOFZ_AUDIO_PACK_ID) { packDir ->
+            File(packDir, com.krish.pawcoach.data.PackImagePaths.audioSfx(name))
+                .takeIf { it.isFile && it.length() > 0L }
+        }
+
         /**
          * Breed photo (`images/breeds/<breedId>.webp`). The breed pack
          * is still a manifest placeholder, so this resolves null today

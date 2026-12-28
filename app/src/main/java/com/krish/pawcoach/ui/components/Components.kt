@@ -936,15 +936,8 @@ fun ProgrammeCoverPackImage(
     boostOnMissing: Boolean = true
 ) {
     val coverLessonId = MediaWiring.programmeCoverLessonId(programmeId, lessonIds)
-    if (coverLessonId == null) {
-        DogIllustration(
-            modifier = modifier,
-            seed = artSeedFor(programmeId),
-            context = ArtContext.Course,
-            title = title
-        )
-    } else {
-        LessonCoverPackImage(
+    when {
+        coverLessonId != null -> LessonCoverPackImage(
             lessonId = coverLessonId,
             programmeId = programmeId,
             contentDescription = contentDescription,
@@ -952,7 +945,53 @@ fun ProgrammeCoverPackImage(
             title = title,
             boostOnMissing = boostOnMissing
         )
+        MediaWiring.hasPublishedWoofzProgrammeCover(programmeId) -> PackImage(
+            imageKey = "programme-cover:$programmeId",
+            packId = PackImagePaths.WOOFZ_PACK_ID,
+            resolve = { context -> MediaEngine.resolveProgrammeImage(context, programmeId) },
+            contentDescription = contentDescription,
+            modifier = modifier,
+            seed = artSeedFor(programmeId),
+            maxDimensionPx = 720,
+            boostOnMissing = boostOnMissing,
+            context = ArtContext.Course,
+            title = title.ifBlank { contentDescription ?: "" }
+        )
+        else -> DogIllustration(
+            modifier = modifier,
+            seed = artSeedFor(programmeId),
+            context = ArtContext.Course,
+            title = title
+        )
     }
+}
+
+/** Command cover or icon from woofz-media.all, falling back to animated art. */
+@Composable
+fun CommandPackImage(
+    commandId: String,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+    icon: Boolean = false,
+    seed: Int = artSeedFor(commandId),
+    title: String = "",
+    boostOnMissing: Boolean = true
+) {
+    PackImage(
+        imageKey = if (icon) "command-icon:$commandId" else "command:$commandId",
+        packId = if (MediaWiring.hasPublishedCommandMedia(commandId)) PackImagePaths.WOOFZ_PACK_ID else null,
+        resolve = { context ->
+            if (icon) MediaEngine.resolveCommandIcon(context, commandId)
+            else MediaEngine.resolveCommandImage(context, commandId)
+        },
+        contentDescription = contentDescription,
+        modifier = modifier,
+        seed = seed,
+        maxDimensionPx = if (icon) 256 else 720,
+        boostOnMissing = boostOnMissing,
+        context = ArtContext.Lesson,
+        title = title.ifBlank { contentDescription ?: "" }
+    )
 }
 
 /** Health topic icon (vaccination / ticks / worms) from health-media.all. */

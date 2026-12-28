@@ -58,24 +58,24 @@ class CdnWiringTest {
     }
 
     @Test
-    fun twentyArticleCoversResolveToHealthPackPaths() {
+    fun fortyArticleCoversResolveToHealthAndCertPacks() {
         val withMedia = pack.articles.filter {
             MediaWiring.hasPublishedArticleMedia(it.id)
         }
-        assertEquals(20, withMedia.size)
-        for (article in withMedia) {
-            assertEquals(
-                PackImagePaths.HEALTH_PACK_ID,
-                PackImagePaths.packIdForArticle(article.id)
-            )
-            assertEquals(
-                "images/health/${article.id}.webp",
-                PackImagePaths.articleCover(article.id).first()
-            )
-            assertEquals(
-                "images/health/${article.id}_thumb.webp",
-                PackImagePaths.articleThumb(article.id).first()
-            )
+        assertEquals(40, withMedia.size)
+        val health = withMedia.filter { it.id.startsWith("gd-health-") }
+        val certs = withMedia.filter { it.id.startsWith("wz-cert-") }
+        assertEquals(20, health.size)
+        assertEquals(20, certs.size)
+        for (article in health) {
+            assertEquals(PackImagePaths.HEALTH_PACK_ID, PackImagePaths.packIdForArticle(article.id))
+            assertEquals("images/health/${article.id}.webp", PackImagePaths.articleCover(article.id).first())
+            assertEquals("images/health/${article.id}_thumb.webp", PackImagePaths.articleThumb(article.id).first())
+        }
+        for (article in certs) {
+            assertEquals(PackImagePaths.WOOFZ_PACK_ID, PackImagePaths.packIdForArticle(article.id))
+            assertTrue(PackImagePaths.articleCover(article.id).contains("images/articles/${article.id}.webp"))
+            assertTrue(PackImagePaths.articleThumb(article.id).contains("images/articles/${article.id}_thumb.webp"))
         }
     }
 
@@ -144,6 +144,7 @@ class CdnWiringTest {
         )
 
         val articleMedia = mediaOf(SearchItemType.ARTICLE)
+        // SearchV2 indexes the 20 health articles (wz-cert-* are excluded from search).
         assertEquals(20, articleMedia.size)
         assertTrue(
             articleMedia.all {
@@ -153,21 +154,17 @@ class CdnWiringTest {
         )
 
         val programmeMedia = mediaOf(SearchItemType.PROGRAMME)
-        assertEquals(9, programmeMedia.size)
+        assertEquals(74, programmeMedia.size)
         assertTrue(
             programmeMedia.all {
-                it.kind == MediaWiring.SearchMediaKind.PROGRAMME_COVER &&
-                    it.programmeId!!.startsWith("gd-prog-") &&
-                    it.mediaId.startsWith("gd-lesson-")
+                it.kind == MediaWiring.SearchMediaKind.PROGRAMME_COVER
             }
         )
 
-        // No published breed/command/solver media: quiet fallback.
-        // (Breed cards/picker/saved carry the future photo slot via
-        // PackImagePaths.breedImage — pinned in ImageMediaTest.)
+        // Commands now resolve via woofz-media.all; breeds/solvers stay quiet.
         assertEquals(815, items.count { it.type == SearchItemType.BREED })
         assertEquals(0, mediaOf(SearchItemType.BREED).size)
-        assertEquals(0, mediaOf(SearchItemType.COMMAND).size)
+        assertEquals(70, mediaOf(SearchItemType.COMMAND).size)
         assertEquals(0, mediaOf(SearchItemType.SOLVER).size)
     }
 

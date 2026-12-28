@@ -385,6 +385,12 @@ object PackImagePaths {
     /** Pack that carries the health article covers + topic icons. */
     const val HEALTH_PACK_ID = "health-media.all"
 
+    /** Pack that carries Woofz command, programme, plan, and certificate WebPs. */
+    const val WOOFZ_PACK_ID = "woofz-media.all"
+
+    /** Pack that carries training sound effects & clicker audio variants. */
+    const val WOOFZ_AUDIO_PACK_ID = "woofz-audio.sfx"
+
     /** Future breed-photo pack (placeholder in the manifest today). */
     const val BREED_PACK_ID = "breed-media.all"
 
@@ -417,17 +423,35 @@ object PackImagePaths {
     fun healthTopic(topic: String): List<String> =
         candidates("images/health", "topic_${topic.trim().lowercase()}")
 
+    /** Command cover inside woofz-media.all, e.g. images/commands/wz-cmd-<uuid>.webp */
+    fun commandCover(commandId: String): List<String> =
+        candidates("images/commands", commandId)
+
+    /** Command icon inside woofz-media.all, falling back to cover. */
+    fun commandIcon(commandId: String): List<String> =
+        candidates("images/commands", "${commandId}_icon") +
+            commandCover(commandId)
+
+    /** Programme or training-plan cover inside woofz-media.all. */
+    fun programmeCover(programmeId: String): List<String> =
+        candidates("images/programmes", programmeId)
+
+    /** Sound effect MP3 inside woofz-audio.sfx, e.g. audio/clicker_v1.mp3 */
+    fun audioSfx(name: String): String = "audio/${name.trim().lowercase()}.mp3"
+
     /** Breed photo (layout reserved for breed-media.all when published). */
     fun breedImage(breedId: String): List<String> =
         candidates("images/breeds", breedId)
 
     /**
      * Which pack carries this article's cover, or null when no published
-     * pack can ever supply one (Woofz / GoDog theory articles today).
-     * Null means: designed fallback forever, never boost, never wait.
+     * pack can ever supply one.
      */
-    fun packIdForArticle(articleId: String): String? =
-        if (articleId.startsWith("gd-health-")) HEALTH_PACK_ID else null
+    fun packIdForArticle(articleId: String): String? = when {
+        articleId.startsWith("gd-health-") -> HEALTH_PACK_ID
+        articleId.startsWith("wz-cert-") -> WOOFZ_PACK_ID
+        else -> null
+    }
 
     /**
      * Pick the first candidate that exists in [existingRelativePaths].

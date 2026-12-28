@@ -1250,6 +1250,38 @@
    "status": "placeholder - counts/sizes finalize at export inventory",
    "version": "0.1.0-placeholder",
    "sha256": ""
+  },
+  {
+   "id": "woofz-media.all",
+   "name": "Woofz Commands, Programmes & Certificates",
+   "contentType": "illustration",
+   "source": "woofz",
+   "itemCount": "48 command covers + 48 icons; 75 programme/plan covers; 20 certificate covers + thumbs (WebP)",
+   "locales": "en",
+   "mediaTypes": "webp",
+   "estSizeMb": 0.82,
+   "delivery": "cdn-one-time",
+   "freeOrPremium": "free",
+   "priority": "P0",
+   "status": "published on Cloudflare R2",
+   "version": "1.0.0",
+   "sha256": "58e95d45deb669867e161737137f9de4939ef8d7898213371ad571ba3381bb26"
+  },
+  {
+   "id": "woofz-audio.sfx",
+   "name": "Training Sound Effects & Clicker Audio",
+   "contentType": "audio",
+   "source": "woofz",
+   "itemCount": "9 MP3 SFX (clicker variants, completion, quiz feedback, unlock, exam start)",
+   "locales": "all",
+   "mediaTypes": "mp3",
+   "estSizeMb": 0.59,
+   "delivery": "cdn-one-time",
+   "freeOrPremium": "free",
+   "priority": "P1",
+   "status": "published on Cloudflare R2",
+   "version": "1.0.0",
+   "sha256": "66d2a307c2d29d2462f2688d4a7965a4396f2e36caaa0387af3f1396ed500e8f"
   }
  ]
 }

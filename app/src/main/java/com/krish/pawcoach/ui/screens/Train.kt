@@ -73,6 +73,7 @@ import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.ArticlePackImage
 import com.krish.pawcoach.ui.components.BreedPackImage
+import com.krish.pawcoach.ui.components.CommandPackImage
 import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.PawProgressBar
@@ -1427,11 +1428,10 @@ private fun ProgrammeRow(
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(vertical = PawSpacing.sm)
         ) {
-            // Cover only where one is published (GoDog first lesson);
-            // Woofz rows stay quiet text, no fake image slot.
+            // Cover where published (GoDog first lesson or Woofz programme/plan).
             if (MediaWiring.programmeCoverLessonId(
                     programme.id, programme.lessonIds
-                ) != null
+                ) != null || MediaWiring.hasPublishedWoofzProgrammeCover(programme.id)
             ) {
                 ProgrammeCoverPackImage(
                     programmeId = programme.id,
@@ -1567,6 +1567,19 @@ private fun CommandCell(
             }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (MediaWiring.hasPublishedCommandMedia(command.id)) {
+                CommandPackImage(
+                    commandId = command.id,
+                    icon = true,
+                    contentDescription = null,
+                    title = command.name,
+                    boostOnMissing = false,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+                Spacer(Modifier.width(PawSpacing.sm))
+            }
             Text(
                 command.name,
                 style = MaterialTheme.typography.bodyLarge,

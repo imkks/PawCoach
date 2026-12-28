@@ -44,7 +44,15 @@ object MediaWiring {
     fun hasPublishedLessonMedia(programmeId: String): Boolean =
         AutoDownloadPlanner.packIdForProgramme(programmeId) != null
 
-    /** True when this article's cover/thumb is published (health only). */
+    /** True when this programme/plan has a direct cover in woofz-media.all. */
+    fun hasPublishedWoofzProgrammeCover(programmeId: String): Boolean =
+        programmeId.startsWith("wz-prog-") || programmeId.startsWith("wz-plan-")
+
+    /** True when this command has a cover/icon in woofz-media.all. */
+    fun hasPublishedCommandMedia(commandId: String): Boolean =
+        commandId.startsWith("wz-cmd-")
+
+    /** True when this article's cover/thumb is published (health or certificate). */
     fun hasPublishedArticleMedia(articleId: String): Boolean =
         PackImagePaths.packIdForArticle(articleId) != null
 
@@ -57,7 +65,7 @@ object MediaWiring {
     fun showLessonVideoRow(programmeId: String, hasLocalVideo: Boolean): Boolean =
         hasPublishedLessonMedia(programmeId) || hasLocalVideo
 
-    enum class SearchMediaKind { LESSON_COVER, ARTICLE_THUMB, PROGRAMME_COVER }
+    enum class SearchMediaKind { LESSON_COVER, ARTICLE_THUMB, PROGRAMME_COVER, COMMAND_ICON }
 
     /** Thumbnail a search row may show; [mediaId] is the image's own id. */
     data class SearchMedia(
@@ -89,13 +97,21 @@ object MediaWiring {
             if (hasPublishedArticleMedia(id)) {
                 SearchMedia(SearchMediaKind.ARTICLE_THUMB, id)
             } else null
-        "programme" -> {
-            val cover = coverLessonId?.takeIf { it.isNotBlank() }
-                ?: programmeCoverLessonId(id, listOfNotNull(coverLessonId))
-            if (cover != null && hasPublishedLessonMedia(id)) {
-                SearchMedia(SearchMediaKind.PROGRAMME_COVER, cover, id)
-            } else null
+        "programme" -> when {
+            hasPublishedLessonMedia(id) -> {
+                val cover = coverLessonId?.takeIf { it.isNotBlank() }
+                    ?: programmeCoverLessonId(id, listOfNotNull(coverLessonId))
+                if (cover != null) SearchMedia(SearchMediaKind.PROGRAMME_COVER, cover, id) else null
+            }
+            hasPublishedWoofzProgrammeCover(id) -> {
+                SearchMedia(SearchMediaKind.PROGRAMME_COVER, id, id)
+            }
+            else -> null
         }
+        "command" ->
+            if (hasPublishedCommandMedia(id)) {
+                SearchMedia(SearchMediaKind.COMMAND_ICON, id)
+            } else null
         else -> null
     }
 }

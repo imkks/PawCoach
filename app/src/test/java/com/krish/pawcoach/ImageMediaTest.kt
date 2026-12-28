@@ -196,15 +196,18 @@ class ImageMediaTest {
     // ---- which pack carries an image ------------------------------------
 
     @Test
-    fun onlyHealthArticlesHaveACoverPack() {
+    fun healthAndCertificateArticlesHaveACoverPack() {
         assertEquals(
             "health-media.all",
             PackImagePaths.packIdForArticle("gd-health-ca6Wd5m7rO4pIUx8HB0h")
         )
-        // 102 of 122 articles can never have a cover today: fallback only.
+        assertEquals(
+            "woofz-media.all",
+            PackImagePaths.packIdForArticle("wz-cert-123")
+        )
+        // Theory articles have no cover pack today: fallback only.
         assertNull(PackImagePaths.packIdForArticle("wz-article-123"))
         assertNull(PackImagePaths.packIdForArticle("gd-article-123"))
-        assertNull(PackImagePaths.packIdForArticle("wz-cert-123"))
     }
 
     @Test

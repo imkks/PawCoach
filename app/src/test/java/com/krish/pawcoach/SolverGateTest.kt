@@ -15,6 +15,10 @@ import org.junit.Test
  * assessment. No protocol day can be completed before the check is
  * answered; a professional-first red flag (biting) keeps completion
  * paused behind safety-first; undo is never gated.
+ * P1-2: doing is gated too — protocol task text and the linked-lesson
+ * door ([SolverSafety.protocolDetailsVisible]) stay hidden (day titles
+ * only) before the check is answered, and professional-first until the
+ * referral is acknowledged. Acknowledgement never reopens marking.
  * Fixtures mirror SolverSafetyTest (tests cannot read assets).
  */
 class SolverGateTest {
@@ -147,6 +151,110 @@ class SolverGateTest {
         )
     }
 
+    // ------------------------------------------------------------ P1-2
+    // Protocol details = task text + linked-lesson door. Hidden means
+    // the UI renders day titles only (Detail.kt ProtocolDayRow).
+
+    @Test
+    fun unansweredCheckHidesProtocolDetails() {
+        val solver = bitingSolver()
+        assertFalse(
+            SolverSafety.protocolDetailsVisible(
+                solver, emptyMap(), referralAcknowledged = false
+            )
+        )
+        // Acknowledgement cannot bypass an unanswered check.
+        assertFalse(
+            SolverSafety.protocolDetailsVisible(
+                solver, emptyMap(), referralAcknowledged = true
+            )
+        )
+    }
+
+    @Test
+    fun partialCheckHidesProtocolDetails() {
+        val solver = bitingSolver()
+        val partial = mapOf(0 to 0, 1 to 0)
+        assertFalse(
+            SolverSafety.protocolDetailsVisible(
+                solver, partial, referralAcknowledged = false
+            )
+        )
+        assertFalse(
+            SolverSafety.protocolDetailsVisible(
+                solver, partial, referralAcknowledged = true
+            )
+        )
+    }
+
+    @Test
+    fun completeClearCheckShowsProtocolDetails() {
+        val solver = bitingSolver()
+        val clear = mapOf(0 to 0, 1 to 0, 2 to 0)
+        assertTrue(
+            SolverSafety.protocolDetailsVisible(
+                solver, clear, referralAcknowledged = false
+            )
+        )
+    }
+
+    @Test
+    fun cautionShowsDetailsOnlyAfterCheckComplete() {
+        val solver = jumpingSolver()
+        assertFalse(
+            SolverSafety.protocolDetailsVisible(
+                solver, mapOf(3 to 0), referralAcknowledged = false
+            )
+        )
+        val completeCaution = mapOf(0 to 0, 1 to 3, 2 to 0, 3 to 0)
+        assertTrue(
+            SolverSafety.protocolDetailsVisible(
+                solver, completeCaution, referralAcknowledged = false
+            )
+        )
+    }
+
+    @Test
+    fun professionalFirstHidesDetailsUntilReferralAcknowledged() {
+        val solver = bitingSolver()
+        val redFlag = mapOf(0 to 0, 1 to 2, 2 to 0)
+        assertFalse(
+            SolverSafety.protocolDetailsVisible(
+                solver, redFlag, referralAcknowledged = false
+            )
+        )
+        assertTrue(
+            SolverSafety.protocolDetailsVisible(
+                solver, redFlag, referralAcknowledged = true
+            )
+        )
+        // Reading after acknowledgement never reopens marking done,
+        // and undo stays ungated.
+        assertFalse(SolverSafety.canMarkDayDone(solver, redFlag))
+        assertTrue(
+            SolverSafety.canToggleDay(solver, redFlag, currentlyChecked = true)
+        )
+        assertFalse(
+            SolverSafety.canToggleDay(solver, redFlag, currentlyChecked = false)
+        )
+    }
+
+    @Test
+    fun earlyRedFlagHidesDetailsUntilAcknowledged() {
+        val solver = bitingSolver()
+        // One red-flag answer, check incomplete: already professional-first.
+        assertFalse(
+            SolverSafety.protocolDetailsVisible(
+                solver, mapOf(0 to 2), referralAcknowledged = false
+            )
+        )
+        assertTrue(
+            SolverSafety.protocolDetailsVisible(
+                solver, mapOf(0 to 2), referralAcknowledged = true
+            )
+        )
+    }
+
     @Test
     fun solverWithoutAssessmentIsNotGated() {
         val solver = SolverSafety.enrichSolver(
@@ -158,5 +266,10 @@ class SolverGateTest {
         )
         assertEquals(SolverGate.OPEN, SolverSafety.gate(solver, emptyMap()))
         assertTrue(SolverSafety.canMarkDayDone(solver, emptyMap()))
+        assertTrue(
+            SolverSafety.protocolDetailsVisible(
+                solver, emptyMap(), referralAcknowledged = false
+            )
+        )
     }
 }

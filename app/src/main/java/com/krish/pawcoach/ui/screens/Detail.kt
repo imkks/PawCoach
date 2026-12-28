@@ -442,10 +442,12 @@ internal fun FilterTab(text: String, selected: Boolean, onClick: () -> Unit) {
 // Order is locked: title, safety (complete, never paywalled), tonight's
 // step, quick check, outcome, protocol days as numbered rows. Tonight is
 // the first unchecked protocol day; it is withheld when the assessment
-// routes to safety-first or the protocol is Premium-locked. Marking any
-// day done is gated behind the red-flag check (SolverSafety.gate): no
-// completion before the check is answered, and a professional-first red
-// flag (e.g. biting) keeps completion paused behind safety-first.
+// routes to safety-first or the protocol is Premium-locked. Both marking
+// and doing are gated behind the red-flag check (SolverSafety.gate,
+// P1-2): before the check is answered — and, professional-first (e.g.
+// biting), until the referral is acknowledged — protocol days are titles
+// only, no task text and no lesson link. Completion stays paused
+// professional-first even after acknowledgement; undo is never gated.
 
 @Composable
 fun SolverScreen(
@@ -456,9 +458,11 @@ fun SolverScreen(
 ) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
-    // Acknowledging a professional-first pause is a per-visit choice; the
-    // answers themselves are persisted (see below), so the pause returns.
-    var showProtocolAnyway by remember(id) { mutableStateOf(false) }
+    // Acknowledging the professional-first referral is a per-visit choice;
+    // the answers themselves are persisted (see below), so the pause
+    // returns next visit. Until acknowledged, protocol days are titles
+    // only — no task text, no lesson link (P1-2).
+    var referralAcknowledged by remember(id) { mutableStateOf(false) }
 
     if (!ui.loaded) {
         LoadingState("…")
@@ -467,7 +471,7 @@ fun SolverScreen(
 
     val solver = ui.content.solver(id)
     if (solver == null) {
-        NotFound(title = "Solver", body = "Removed from pack.", back = back)
+        NotFound(title = "Solver", body = "This solver isn't in the pack. Go back and pick another problem.", back = back)
         return
     }
 
@@ -493,6 +497,14 @@ fun SolverScreen(
     val canMarkDone = gate == SolverGate.OPEN
     val showTonight = !protocolLocked && canMarkDone &&
         outcome.route != SolverRoute.SAFETY_FIRST && tonight != null
+    // Behaviour gate, not just marking gate (P1-2): task text and the
+    // linked-lesson door stay withheld until the check is answered
+    // clear, or — professional-first — until the referral above is
+    // explicitly acknowledged. Marking stays paused either way
+    // (SolverSafety.gate); undo is never gated.
+    val protocolDetailsVisible = SolverSafety.protocolDetailsVisible(
+        solver, answers, referralAcknowledged
+    )
 
     LazyColumn(
         state = androidx.compose.foundation.lazy.rememberLazyListState(),
@@ -729,21 +741,6 @@ text = "Start Day 1.",
                     }
                 }
             }
-        } else if (outcome.professionalFirst && !showProtocolAnyway) {
-            item(key = "protocol-paused") {
-                Column {
-                    NotebookHead(title = "Protocol paused")
-                    Spacer(Modifier.height(8.dp))
-                    Spacer(Modifier.height(16.dp))
-                    SecondaryButton(
-                        text = "Show",
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showProtocolAnyway = true
-                    }
-                }
-            }
         } else {
             item(key = "protocol-head") {
                 Column {
@@ -774,16 +771,37 @@ text = "Start Day 1.",
                     } else {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Full pack only.",
+                            text = "No days in this pack yet. " +
+                                "Use the safety guidance above, or go back " +
+                                "and pick another problem.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (gate == SolverGate.PROFESSIONAL_FIRST &&
+                        !referralAcknowledged && solver.protocol.isNotEmpty()
+                    ) {
+                        Spacer(Modifier.height(16.dp))
+                        SecondaryButton(
+                            text = "I understand — show the steps",
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            haptics.performHapticFeedback(
+                                HapticFeedbackType.TextHandleMove
+                            )
+                            referralAcknowledged = true
+                        }
+                    }
                 }
             }
             items(solver.protocol, key = { "protocol-${it.day}" }) { protocolDay ->
-                val linkedLesson = ui.content.lesson(protocolDay.lessonId)
+                val linkedLesson = if (protocolDetailsVisible) {
+                    ui.content.lesson(protocolDay.lessonId)
+                } else {
+                    null
+                }
                 ProtocolDayRow(
+                    detailsVisible = protocolDetailsVisible,
                     protocolDay = protocolDay,
                     dogName = dogName,
                     checked = protocolDay.day in checkedDays,
@@ -824,12 +842,16 @@ text = "Start Day 1.",
 }
 
 /**
- * One protocol day as a numbered notebook row. Collapsed it shows the day,
- * title and first sentence; the full task and lesson link are one tap
- * deeper. Tonight's row starts open. The number circle ticks the day.
+ * One protocol day as a numbered notebook row. Collapsed it shows the day
+ * and title; the full task and lesson link are one tap deeper. Tonight's
+ * row starts open. The number circle ticks the day. When
+ * [detailsVisible] is false (check unanswered, or professional-first
+ * referral not yet acknowledged) the row is title only: no expand, no
+ * task text, no lesson link.
  */
 @Composable
 private fun ProtocolDayRow(
+    detailsVisible: Boolean,
     protocolDay: ProtocolDay,
     dogName: String,
     checked: Boolean,
@@ -840,22 +862,18 @@ private fun ProtocolDayRow(
     onToggle: () -> Unit,
     onOpenLesson: (() -> Unit)?
 ) {
-    var expanded by remember(protocolDay.day, isTonight) {
-        mutableStateOf(isTonight && !checked)
+    var expanded by remember(protocolDay.day, isTonight, detailsVisible) {
+        mutableStateOf(detailsVisible && isTonight && !checked)
     }
     val task = protocolDay.task.replace("Milo", dogName)
     val (firstLine, rest) = firstSentenceOf(task)
     Column {
         Row(verticalAlignment = Alignment.Top) {
+            // 48dp hit area, 40dp visual circle unchanged (P1-5):
+            // one hand, leash in the other.
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .alpha(if (toggleEnabled) 1f else 0.45f)
-                    .clip(CircleShape)
-                    .background(
-                        if (checked) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    .size(48.dp)
                     .clickable(
                         role = Role.Checkbox,
                         enabled = toggleEnabled,
@@ -875,35 +893,58 @@ private fun ProtocolDayRow(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                if (checked) {
-                    PawIcon(
-                        PawIconName.Check,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text(
-                        text = "${protocolDay.day}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .alpha(if (toggleEnabled) 1f else 0.45f)
+                        .clip(CircleShape)
+                        .background(
+                            if (checked) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (checked) {
+                        PawIcon(
+                            PawIconName.Check,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Text(
+                            text = "${protocolDay.day}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.width(16.dp))
+            // 48 + 8 keeps the title column where 40 + 16 put it.
+            Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 40.dp)
-                        .clickable(role = Role.Button) { expanded = !expanded }
-                        .semantics {
-                            contentDescription = if (expanded) {
-                                "Collapse day ${protocolDay.day}"
+                        // 48dp expand hit area, visual size unchanged.
+                        .heightIn(min = 48.dp)
+                        .then(
+                            if (detailsVisible) {
+                                Modifier
+                                    .clickable(role = Role.Button) {
+                                        expanded = !expanded
+                                    }
+                                    .semantics {
+                                        contentDescription = if (expanded) {
+                                            "Collapse day ${protocolDay.day}"
+                                        } else {
+                                            "Expand day ${protocolDay.day}"
+                                        }
+                                    }
                             } else {
-                                "Expand day ${protocolDay.day}"
+                                Modifier
                             }
-                        },
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -924,16 +965,18 @@ private fun ProtocolDayRow(
                             else -> ""
                         }
                     )
-                    Spacer(Modifier.width(8.dp))
-                    PawIcon(
-                        PawIconName.ChevronRight,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(if (expanded) 90f else 0f),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (detailsVisible) {
+                        Spacer(Modifier.width(8.dp))
+                        PawIcon(
+                            PawIconName.ChevronRight,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(if (expanded) 90f else 0f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-                AnimatedVisibility(visible = expanded) {
+                AnimatedVisibility(visible = detailsVisible && expanded) {
                     Column(modifier = Modifier.padding(top = 4.dp)) {
                         ChunkedBody(task)
                         if (linkedLessonTitle != null && onOpenLesson != null) {
@@ -980,7 +1023,7 @@ fun ArticleScreen(
 
     val article = ui.content.article(id)
     if (article == null) {
-        NotFound(title = "Article", body = "Not in this pack.", back = back)
+        NotFound(title = "Article", body = "Not in this pack. Go back and pick another guide.", back = back)
         return
     }
 
@@ -1205,7 +1248,7 @@ fun BreedScreen(
 
     val breed = ui.content.breed(id)
     if (breed == null) {
-        NotFound(title = "Breed guide", body = "Not in this pack.", back = back)
+        NotFound(title = "Breed guide", body = "Not in this pack. Go back and pick another breed.", back = back)
         return
     }
 
@@ -1570,7 +1613,7 @@ fun ExamScreen(
             val certificate = Exams.certificateTitle(programme)
             NotFound(
                 title = programme.title,
-                body = if (certificate != null) "No quiz. Finish sessions: \"$certificate\"." else "No quiz here.",
+                body = if (certificate != null) "No quiz. Finish sessions: \"$certificate\"." else "No quiz here. Finish this course's sessions first.",
                 back = back
             )
         } else {
@@ -1620,7 +1663,7 @@ private fun ExamCatalogue(
         if (exams.isEmpty()) {
             EmptyState(
                 title = "No quizzes yet",
-                body = "Full pack only.",
+                body = "No quizzes in this pack yet. Train a course first, then come back.",
                 actionText = "Back",
                 onAction = back
             )

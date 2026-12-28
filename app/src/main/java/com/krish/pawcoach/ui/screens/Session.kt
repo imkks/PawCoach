@@ -140,7 +140,7 @@ fun SessionScreen(
             Spacer(Modifier.height(24.dp))
             EmptyState(
                 title = "Session not found",
-                body = "Removed.",
+                body = "This session isn't in the pack. Go back and pick another lesson.",
                 actionText = "Back",
                 onAction = back
             )
@@ -186,7 +186,10 @@ fun SessionScreen(
     ) {
         mutableStateListOf<Int>().apply { repeat(steps.size) { add(0) } }
     }
-    var feedback by rememberSaveable(lesson.id) { mutableStateOf("") }
+    var feedback by rememberSaveable(lesson.id) { mutableStateOf("Just right") }
+    // Default is real, not just initial (P2-3): a blank restored value
+    // still shows "Just right" selected and Complete always works.
+    val effectiveFeedback = feedback.ifBlank { "Just right" }
     var completed by remember(lesson.id) { mutableStateOf(false) }
     var burst by remember(lesson.id) { mutableIntStateOf(0) }
     var seconds by rememberSaveable(lesson.id) { mutableIntStateOf(0) }
@@ -249,10 +252,10 @@ fun SessionScreen(
             CelebrationScreen(
                 lesson = lesson,
                 dogName = dog?.name ?: "Your dog",
-                feedback = feedback,
+                feedback = effectiveFeedback,
                 seconds = seconds,
                 wasCompleted = wasCompleted,
-                points = progress.points,
+                lessonsDone = (progress.completedLessons + lesson.id).size,
                 streak = progress.streak,
                 burst = burst,
                 nextLesson = followingLesson,
@@ -336,7 +339,7 @@ fun SessionScreen(
                     } else {
                         FeedbackPage(
                             dogName = dog?.name ?: "your dog",
-                            feedback = feedback,
+                            feedback = effectiveFeedback,
                             onFeedback = { feedback = it }
                         )
                     }
@@ -427,14 +430,17 @@ fun SessionScreen(
                                     pagerState.animateScrollToPage(steps.lastIndex)
                                 }
                             }
+                            // Always works (P2-3): feedback defaults to
+                            // "Just right", never a form before done.
                             PrimaryButton(
                                 text = "Complete",
                                 modifier = Modifier.weight(2f),
-                                enabled = feedback.isNotEmpty(),
                                 icon = PawIconName.Check
                             ) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                vm.completeLesson(lesson.id, feedback)
+                                vm.completeLesson(
+                                    lesson.id, effectiveFeedback
+                                )
                                 completed = true
                                 burst += 1
                             }
@@ -751,7 +757,7 @@ private fun CelebrationScreen(
     feedback: String,
     seconds: Int,
     wasCompleted: Boolean,
-    points: Int,
+    lessonsDone: Int,
     streak: Int,
     burst: Int,
     nextLesson: Lesson?,
@@ -789,10 +795,11 @@ private fun CelebrationScreen(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(20.dp))
+            // Counts, not currency (P2-4) — same count Dog shows.
             MetaLine(
-                listOfNotNull(
-                    if (!wasCompleted) "+${lesson.points} pts" else null,
-                    "$points pts",
+                listOf(
+                    if (lessonsDone == 1) "1 lesson done"
+                    else "$lessonsDone lessons done",
                     if (streak <= 1) "day 1" else "$streak days",
                     formatDuration(seconds)
                 ).joinToString(" · ")
@@ -1071,7 +1078,6 @@ private fun LessonVideoRow(lesson: Lesson, nav: (Route) -> Unit) {
     val queueActive = autoWork?.state == WorkInfo.State.RUNNING ||
         autoWork?.state == WorkInfo.State.ENQUEUED ||
         autoWork?.state == WorkInfo.State.BLOCKED
-    val packPercent = autoWork?.progress?.getInt(PackManager.KEY_PACK_PROGRESS, -1) ?: -1
     val (connected, unmetered) = remember(finishedCount, queueActive) {
         AutoDownloads.networkState(context)
     }
@@ -1087,33 +1093,25 @@ private fun LessonVideoRow(lesson: Lesson, nav: (Route) -> Unit) {
         connected = connected,
         unmetered = unmetered
     )
+    // One quiet line only because this lesson's video isn't here yet
+    // (P2-6): no percent, no progress bar — status lives in Settings.
     Column {
         Text(
             text = when (status) {
-                LessonVideoStatus.MISSING_FILE -> "Video missing"
-                LessonVideoStatus.DOWNLOADING ->
-                    if (packPercent in 0..100) {
-                        "Downloading · $packPercent%"
-                    } else {
-                        "Downloading"
-                    }
-                LessonVideoStatus.QUEUED -> "Queued"
-                LessonVideoStatus.WAITING_FOR_WIFI -> "On Wi-Fi"
-                LessonVideoStatus.PAUSED -> "Paused"
-                LessonVideoStatus.OFF -> "Off · Settings"
-                LessonVideoStatus.FAILED -> "Failed · Settings"
-                else -> "Downloading"
+                LessonVideoStatus.MISSING_FILE ->
+                    "Video missing — practise the steps below."
+                LessonVideoStatus.PAUSED ->
+                    "Video paused in Settings — practise the steps below."
+                LessonVideoStatus.OFF ->
+                    "Video off in Settings — practise the steps below."
+                LessonVideoStatus.FAILED ->
+                    "Video couldn't arrive — check Settings, or practise below."
+                else -> "Video on its way — practise the steps below."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 8.dp)
         )
-        if (status == LessonVideoStatus.DOWNLOADING) {
-            LeadLine(
-                progress = if (packPercent in 0..100) packPercent / 100f else 0.05f
-            )
-            Spacer(Modifier.height(8.dp))
-        }
         NotebookRule()
     }
 }

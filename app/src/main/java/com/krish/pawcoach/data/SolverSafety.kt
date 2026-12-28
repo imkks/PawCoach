@@ -119,6 +119,26 @@ object SolverSafety {
         currentlyChecked: Boolean
     ): Boolean = currentlyChecked || canMarkDayDone(solver, answers)
 
+    /**
+     * Whether protocol task text and the linked-lesson door may show
+     * (P1-2: gate doing, not just marking). Before the check is answered
+     * the protocol is day titles only — acknowledgement cannot bypass an
+     * unanswered check. Professional-first (e.g. biting) stays titles
+     * only until the referral is explicitly acknowledged; after that the
+     * steps may be read, but marking done stays paused ([gate] is still
+     * PROFESSIONAL_FIRST) and undo stays ungated. A clear or caution-only
+     * completed check, and solvers with no assessment, show details.
+     */
+    fun protocolDetailsVisible(
+        solver: Solver,
+        answers: Map<Int, Int>,
+        referralAcknowledged: Boolean
+    ): Boolean = when (gate(solver, answers)) {
+        SolverGate.OPEN -> true
+        SolverGate.PROFESSIONAL_FIRST -> referralAcknowledged
+        SolverGate.ANSWER_CHECK_FIRST -> false
+    }
+
     // --------------------------------------------------------------- branching
 
     fun evaluate(solver: Solver, answers: Map<Int, Int>): SolverOutcome {

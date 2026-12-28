@@ -72,11 +72,12 @@ import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.EmptyState
-import com.krish.pawcoach.ui.components.PawCard
+import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SectionTitle
+import com.krish.pawcoach.ui.theme.PawSpacing
 
 // Accent roles from the theme, never hardcoded: fixed Berry on a dark
 // surface was 2.4:1 and fixed BerrySoft under dark ink ~1:1 (hero).
@@ -98,7 +99,9 @@ private val OnBerrySoft: Color
 
 /**
  * Train as four shelves, not a catalogue dump: Search first, then
- * Your path (numbered, on the lead line, puppy alongside), Fix it fast,
+ * Your path (numbered, on the lead line, puppy alongside; capped to
+ * the current course ±1 with See all, so Fix it fast is one short
+ * scroll away and the full reviewed order is one tap deeper), Fix it fast,
  * Commands, Library. Every header and row carries its count; capped
  * shelves end in See all. Library aggregates Saved, Puppy & new dog,
  * the go-deeper groups, Reading, Breeds and Games as counted rows that
@@ -111,6 +114,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     var selectedCommand by remember { mutableStateOf<CommandItem?>(null) }
+    var showAllPath by remember { mutableStateOf(false) }
     var showAllProblems by remember { mutableStateOf(false) }
     var commandFilter by remember { mutableStateOf("Core") }
     var showAllCommands by remember { mutableStateOf(false) }
@@ -180,8 +184,11 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        contentPadding = PaddingValues(
+            start = PawSpacing.gutter, end = PawSpacing.gutter,
+            top = PawSpacing.lg, bottom = 28.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(PawSpacing.section)
     ) {
         item(key = "header") {
             Column {
@@ -206,7 +213,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         RoundedCornerShape(28.dp)
                     )
                     .clickable(role = Role.Button) { nav(Route.Search) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = PawSpacing.lg, vertical = PawSpacing.md)
                     .semantics {
                         contentDescription =
                             "Search lessons, commands, guides and breeds"
@@ -214,10 +221,10 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             ) {
                 PawIcon(
                     PawIconName.Search,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(PawSpacing.md))
                 Text(
                     "Search",
                     style = MaterialTheme.typography.bodyLarge,
@@ -227,16 +234,39 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
         }
 
-        // Path: the reviewed course sequence on the lead line. No cap:
-        // Safety (late in the reviewed order) is always visible.
+        // Path: the reviewed course sequence on the lead line, capped
+        // to the current course ±1 (window shifted at the ends so
+        // three always show). Chosen over moving Fix it fast above the
+        // path: capping is the only option that shortens Train, and it
+        // keeps the reviewed order intact — header count + See all
+        // name the whole path, one tap shows it. Puppy stays visible:
+        // it runs alongside, it is not a step to cap away.
         item(key = "path") {
             Column {
                 ShelfHeader(
                     title = "Your path",
                     meta = "$pathDone/${curated.startHere.size} done"
                 )
-                Spacer(Modifier.height(6.dp))
-                curated.startHere.forEachIndexed { index, entry ->
+                Spacer(Modifier.height(PawSpacing.sm))
+                val focusIndex = when {
+                    currentPathIndex >= 0 -> currentPathIndex
+                    else -> curated.startHere.indexOfFirst { entry ->
+                        entry.programme.lessonIds.isEmpty() ||
+                            entry.programme.lessonIds.any {
+                                it !in progress.completedLessons
+                            }
+                    }.takeIf { it >= 0 } ?: curated.startHere.lastIndex
+                }
+                val windowStart = (focusIndex - 1).coerceIn(
+                    0, (curated.startHere.size - PATH_CAP).coerceAtLeast(0)
+                )
+                val shownPath = if (showAllPath) {
+                    curated.startHere.withIndex().toList()
+                } else {
+                    curated.startHere.withIndex()
+                        .filter { it.index in windowStart until windowStart + PATH_CAP }
+                }
+                shownPath.forEach { (index, entry) ->
                     PathCourseRow(
                         entry = entry,
                         completed = entry.programme.lessonIds.count {
@@ -245,9 +275,12 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         totalMinutes = curated.programmeMinutes[entry.programme.id],
                         placeholderCount =
                             curated.programmePlaceholderCounts[entry.programme.id] ?: 0,
+                        // Lead line runs off the cap: a cut window still
+                        // shows line above/below, never a false start/end.
                         isFirst = index == 0,
                         isLast = index == curated.startHere.lastIndex &&
-                            curated.puppyTrack == null,
+                            curated.puppyTrack == null &&
+                            (showAllPath || curated.startHere.size <= PATH_CAP),
                         isNext = entry.programme.id == nextPathId,
                         isFavourite = entry.programme.id in favourites,
                         onFavourite = { vm.toggleFavourite(entry.programme.id) },
@@ -272,6 +305,13 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         onClick = { openProgramme(entry.programme) }
                     )
                 }
+                if (curated.startHere.size > PATH_CAP) {
+                    ExpandToggle(
+                        expanded = showAllPath,
+                        moreLabel = "See all ${curated.startHere.size}",
+                        onToggle = { showAllPath = !showAllPath }
+                    )
+                }
             }
         }
 
@@ -282,12 +322,12 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     title = "Fix it fast",
                     meta = "${curated.solvers.size}"
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(PawSpacing.sm))
                 val shown = if (showAllProblems) curated.solvers
                 else curated.solvers.take(PROBLEM_CAP)
                 shown.chunked(2).forEach { rowSolvers ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(PawSpacing.sm),
                         modifier = Modifier.height(IntrinsicSize.Min)
                     ) {
                         rowSolvers.forEach { solver ->
@@ -302,7 +342,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         }
                         if (rowSolvers.size == 1) Spacer(Modifier.weight(1f))
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(PawSpacing.sm))
                 }
                 if (curated.solvers.size > PROBLEM_CAP) {
                     ExpandToggle(
@@ -323,7 +363,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     meta = "${curated.commands.size}"
                 )
                 Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(PawSpacing.lg)) {
                     items(commandGroups, key = { it.first }) { (label, group) ->
                         val selected = label == commandFilter
                         Column(
@@ -333,7 +373,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                     commandFilter = label
                                     showAllCommands = false
                                 }
-                                .padding(top = 6.dp)
+                                .padding(top = PawSpacing.sm)
                                 .semantics {
                                     contentDescription =
                                         "$label commands, ${group.size}" +
@@ -359,12 +399,12 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(PawSpacing.sm))
                 val shown = if (showAllCommands) shownCommands
                 else shownCommands.take(COMMAND_CAP)
                 shown.chunked(2).forEach { rowCommands ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(PawSpacing.sm),
                         modifier = Modifier.height(IntrinsicSize.Min)
                     ) {
                         rowCommands.forEach { command ->
@@ -382,7 +422,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         }
                         if (rowCommands.size == 1) Spacer(Modifier.weight(1f))
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(PawSpacing.sm))
                 }
                 if (shownCommands.size > COMMAND_CAP) {
                     ExpandToggle(
@@ -399,14 +439,12 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         // here too (Dog tab keeps the full saved list); the puppy track
         // itself stays on the path above, unrepeated.
         item(key = "library") {
-            val libraryTotal = curated.puppy.size + 1 + curated.deeperCount +
-                curated.reading.size + curated.breeds.size + 3
             fun toggleLibrary(key: String) {
                 openLibrary = if (openLibrary == key) null else key
                 showAllInLibrary = false
             }
             Column {
-                ShelfHeader(title = "Library", meta = "$libraryTotal")
+                ShelfHeader(title = "Library", meta = "")
 
                 if (savedCount > 0) {
                     CategoryRow(
@@ -416,7 +454,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         onClick = { toggleLibrary("saved") }
                     )
                     if (openLibrary == "saved") {
-                        Column(modifier = Modifier.padding(start = 14.dp)) {
+                        Column(modifier = Modifier.padding(start = PawSpacing.lg)) {
                             val programmes = if (showAllInLibrary) {
                                 curated.favouriteProgrammes
                             } else curated.favouriteProgrammes.take(GROUP_CAP)
@@ -467,7 +505,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     onClick = { toggleLibrary("puppy") }
                 )
                 if (openLibrary == "puppy") {
-                    Column(modifier = Modifier.padding(start = 14.dp)) {
+                    Column(modifier = Modifier.padding(start = PawSpacing.lg)) {
                         LinkRow(
                             icon = PawIconName.Calendar,
                             title = "Puppy calendar",
@@ -512,7 +550,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     if (openLibrary == key) {
                         val shown = if (showAllInLibrary) programmes
                         else programmes.take(GROUP_CAP)
-                        Column(modifier = Modifier.padding(start = 14.dp)) {
+                        Column(modifier = Modifier.padding(start = PawSpacing.lg)) {
                             shown.forEach { programme ->
                                 ProgrammeRow(
                                     programme = programme,
@@ -548,7 +586,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 if (openLibrary == "reading") {
                     val shown = if (showAllInLibrary) curated.reading
                     else curated.reading.take(GROUP_CAP)
-                    Column(modifier = Modifier.padding(start = 14.dp)) {
+                    Column(modifier = Modifier.padding(start = PawSpacing.lg)) {
                         shown.forEach { article ->
                             ArticleRow(
                                 article = article,
@@ -580,10 +618,10 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     onClick = { toggleLibrary("breeds") }
                 )
                 if (openLibrary == "breeds") {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(PawSpacing.sm))
                     val shown = if (showAllInLibrary) curated.breeds
                     else curated.breeds.take(BREED_CAP)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(PawSpacing.sm)) {
                         items(shown, key = { "breed-${it.id}" }) { breed ->
                             BreedCard(
                                 breed = breed,
@@ -639,7 +677,10 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedCommand = null }) {
+                TextButton(
+                    onClick = { selectedCommand = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Close", fontWeight = FontWeight.Medium)
                 }
             },
@@ -648,7 +689,8 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         vm.toggleFavourite(command.id)
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(
                         if (command.id in favourites) "Saved" else "Save",
@@ -665,6 +707,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
 // empty/bucket programmes are quarantined, duplicate titles keep the richest.
 // ---------------------------------------------------------------------------
 
+private const val PATH_CAP = 3
 private const val PROBLEM_CAP = 4
 private const val COMMAND_CAP = 6
 private const val GROUP_CAP = 5
@@ -1064,7 +1107,7 @@ private fun ShelfHeader(title: String, meta: String) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Text(
+        if (meta.isNotBlank()) Text(
             text = meta,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Normal,
@@ -1076,7 +1119,10 @@ private fun ShelfHeader(title: String, meta: String) {
 
 @Composable
 private fun ExpandToggle(expanded: Boolean, moreLabel: String, onToggle: () -> Unit) {
-    TextButton(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
+    TextButton(
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+    ) {
         Text(
             if (expanded) "Show less" else moreLabel,
             fontWeight = FontWeight.Medium,
@@ -1162,7 +1208,7 @@ private fun LinkRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(PawSpacing.sm))
             PawIcon(
                 PawIconName.ChevronRight,
                 modifier = Modifier.size(18.dp),
@@ -1207,6 +1253,8 @@ private fun PathCourseRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = buildString {
                     append(entry.ownerTitle)
@@ -1223,14 +1271,14 @@ private fun PathCourseRow(
             Box(
                 modifier = Modifier
                     .width(2.dp)
-                    .height(10.dp)
+                    .height(PawSpacing.sm)
                     .background(
                         if (isFirst) Color.Transparent else Berry.copy(alpha = 0.45f)
                     )
             )
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .then(
                         when {
@@ -1248,7 +1296,7 @@ private fun PathCourseRow(
                 when {
                     done -> PawIcon(
                         PawIconName.Check,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(16.dp),
                         tint = OnBerry
                     )
                     parallelLabel != null -> PawIcon(
@@ -1274,12 +1322,11 @@ private fun PathCourseRow(
                     )
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(PawSpacing.sm))
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(vertical = 8.dp)
+                .padding(vertical = PawSpacing.sm)
         ) {
             if (shortStatus != null) {
                 Text(
@@ -1312,7 +1359,7 @@ private fun PathCourseRow(
                 overflow = TextOverflow.Ellipsis
             )
             if (completed in 1 until total) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(PawSpacing.sm))
                 PawProgressBar(
                     progress = completed.toFloat() / total.toFloat(),
                     modifier = Modifier.fillMaxWidth()
@@ -1358,8 +1405,9 @@ private fun ProgrammeRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 56.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(vertical = 10.dp)
+                .padding(vertical = PawSpacing.sm)
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1385,7 +1433,7 @@ private fun ProgrammeRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (completed in 1 until total) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(PawSpacing.sm))
                     PawProgressBar(
                         progress = completed.toFloat() / total.toFloat(),
                         modifier = Modifier.fillMaxWidth()
@@ -1410,8 +1458,9 @@ private fun ProblemCell(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(12.dp)
             .semantics {
@@ -1427,7 +1476,7 @@ private fun ProblemCell(
             )
             Spacer(Modifier.weight(1f))
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(PawSpacing.sm))
         Text(
             cleanTitle(solver.title),
             style = MaterialTheme.typography.bodyLarge,
@@ -1435,7 +1484,7 @@ private fun ProblemCell(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(PawSpacing.xs))
         Text(
             text = when {
                 days == 0 -> "Assessment"
@@ -1473,8 +1522,8 @@ private fun CommandCell(
         modifier = modifier
             .fillMaxHeight()
             .heightIn(min = 72.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(12.dp)
             .semantics {
@@ -1499,7 +1548,7 @@ private fun CommandCell(
                 )
             }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(PawSpacing.xs))
         Text(
             text = listOf(command.level, "${command.minutes} min")
                 .filter { it.isNotBlank() }.joinToString(" · "),
@@ -1525,8 +1574,9 @@ private fun SolverRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 56.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(vertical = 10.dp)
+                .padding(vertical = PawSpacing.sm)
         ) {
             PawIcon(
                 problemIcon(solver.title),
@@ -1572,8 +1622,9 @@ private fun ArticleRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 56.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(vertical = 10.dp)
+                .padding(vertical = PawSpacing.sm)
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1623,10 +1674,10 @@ fun ProgrammeDetailScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(20.dp)
+                .padding(PawSpacing.gutter)
         ) {
             ScreenHeader(title = "Programme", onBack = back)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(PawSpacing.xl))
             EmptyState(
                 title = "Programme not found",
                 body = "Removed from pack.",
@@ -1680,106 +1731,125 @@ fun ProgrammeDetailScreen(
         LazyColumn(
             state = androidx.compose.foundation.lazy.rememberLazyListState(),
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            contentPadding = PaddingValues(
+                start = PawSpacing.gutter, end = PawSpacing.gutter,
+                top = PawSpacing.lg, bottom = PawSpacing.xl
+            )
         ) {
             item(key = "header") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = back,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .semantics { contentDescription = "Back" }
-                    ) {
-                        PawIcon(PawIconName.Back, modifier = Modifier.size(24.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
-                    FavouriteButton(
-                        isFavourite = isFavourite,
-                        label = if (isFavourite) "Remove programme from favourites" else "Add programme to favourites",
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.toggleFavourite(programme.id)
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = back,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics { contentDescription = "Back" }
+                        ) {
+                            PawIcon(PawIconName.Back, modifier = Modifier.size(24.dp))
                         }
-                    )
+                        Spacer(Modifier.weight(1f))
+                        FavouriteButton(
+                            isFavourite = isFavourite,
+                            label = if (isFavourite) "Remove programme from favourites" else "Add programme to favourites",
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.toggleFavourite(programme.id)
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(PawSpacing.lg))
                 }
             }
 
             item(key = "hero") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(BerrySoft)
-                        .padding(22.dp)
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        DogIllustration(
-                            modifier = Modifier
-                                .size(150.dp)
-                                .alpha(if (programmeLocked) 0.55f else 1f),
-                            seed = artSeedFor(programme.id),
-                            context = ArtContext.Course,
-                            title = programme.title + " " + programme.category
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "${lessons.size} lessons · " +
-                                "${lessons.sumOf { it.minutes }} min",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = OnBerrySoft
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            guide?.ownerTitle ?: programme.title,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            // One outcome line only. Subtitle, outcome in
-                            // full and the content note live once, inside
-                            // "About this course" below — never duplicated
-                            // in the hero. Guide copy, never the pack's
-                            // invented template description, when guided.
-                            guide?.outcome?.takeIf { it.isNotBlank() }
-                                ?: guide?.subtitle?.takeIf { it.isNotBlank() }
-                                ?: programme.description,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.alpha(if (programmeLocked) 0.6f else 1f)
-                        )
-                        if (programmeLocked) {
-                            Spacer(Modifier.height(14.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                PawIcon(
-                                    PawIconName.Lock,
-                                    modifier = Modifier.size(22.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(Modifier.size(8.dp))
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(BerrySoft)
+                            .padding(PawSpacing.gutter)
+                    ) {
+                        Column {
+                            Row(verticalAlignment = Alignment.Top) {
                                 Text(
-                                    "Premium",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium
+                                    guide?.ownerTitle ?: programme.title,
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = OnBerrySoft,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Spacer(Modifier.width(PawSpacing.md))
+                                DogIllustration(
+                                    modifier = Modifier
+                                        .size(88.dp)
+                                        .alpha(if (programmeLocked) 0.55f else 1f),
+                                    seed = artSeedFor(programme.id),
+                                    context = ArtContext.Course,
+                                    title = programme.title + " " + programme.category
+                                )
+                            }
+                            Spacer(Modifier.height(PawSpacing.md))
+                            Text(
+                                // Outcome whole, never ellipsised: the longest
+                                // reviewed outcome is 138 chars and its tail
+                                // is the safety caveat ("vet + behaviourist"),
+                                // so no line cap — it wraps as far as it needs.
+                                // Guide copy, never the pack's template
+                                // description, when guided.
+                                guide?.outcome?.takeIf { it.isNotBlank() }
+                                    ?: guide?.subtitle?.takeIf { it.isNotBlank() }
+                                    ?: programme.description,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Normal,
+                                color = OnBerrySoft
+                            )
+                            Spacer(Modifier.height(PawSpacing.md))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${lessons.size} lessons · " +
+                                        "${lessons.sumOf { it.minutes }} min",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = OnBerrySoft,
+                                    maxLines = 1
+                                )
+                                if (programmeLocked) {
+                                    Spacer(Modifier.width(PawSpacing.md))
+                                    PawIcon(
+                                        PawIconName.Lock,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = OnBerrySoft
+                                    )
+                                    Spacer(Modifier.width(PawSpacing.xs))
+                                    Text(
+                                        "Premium",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = OnBerrySoft,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
+                    Spacer(Modifier.height(PawSpacing.lg))
                 }
             }
 
             item(key = "owner-summary") {
-                ProgrammeOwnerSummary(content = ui.content, programme = programme, showLessons = false)
+                Column {
+                    ProgrammeOwnerSummary(
+                        content = ui.content, programme = programme,
+                        showLessons = false
+                    )
+                    Spacer(Modifier.height(PawSpacing.lg))
+                }
             }
 
             if (realLessons.isNotEmpty() || placeholderCount > 0) {
                 item(key = "progress") {
-                    Column {
+                Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "$completedCount/${realLessons.size}",
@@ -1796,25 +1866,32 @@ fun ProgrammeDetailScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(PawSpacing.sm))
                         LeadLine(
                             progress = if (realLessons.isEmpty()) 0f
                             else completedCount.toFloat() / realLessons.size.toFloat()
                         )
+                        Spacer(Modifier.height(PawSpacing.xl))
                     }
                 }
             }
 
             item(key = "days-title") {
-                SectionTitle(title = "Lessons")
+                Column {
+                    SectionTitle(title = "Lessons")
+                    Spacer(Modifier.height(PawSpacing.sm))
+                }
             }
 
             if (lessons.isEmpty()) {
                 item(key = "days-empty") {
-                    EmptyState(
-                        title = "No sessions yet",
-                        body = "Full pack only."
-                    )
+                Column {
+                        EmptyState(
+                            title = "No sessions yet",
+                            body = "Full pack only."
+                        )
+                        Spacer(Modifier.height(PawSpacing.lg))
+                    }
                 }
             } else {
                 itemsIndexed(lessons, key = { _, lesson -> "lesson-${lesson.id}" }) { index, lesson ->
@@ -1825,10 +1902,27 @@ fun ProgrammeDetailScreen(
                     val sequenceLocked = PlaceholderLessons.isSequenceLocked(
                         lessons, index, progress.completedLessons
                     )
-                    PawCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem(),
+                    LessonLeadRow(
+                        title = plainLessonTitle(lesson.id, lesson.title),
+                        note = CourseGuide.lesson(lesson.id)?.note
+                            ?.takeIf { it.isNotBlank() },
+                        meta = when {
+                            isPlaceholder ->
+                                "Day ${lesson.day} · ${PlaceholderLessons.NOT_READY_LABEL}"
+                            isCurrent && !done ->
+                                "Next · Day ${lesson.day} · ${lesson.minutes} min"
+                            else -> "Day ${lesson.day} · ${lesson.minutes} min"
+                        },
+                        day = lesson.day,
+                        lessonId = lesson.id,
+                        programmeId = programme.id,
+                        done = done,
+                        current = isCurrent && !done,
+                        locked = programmeLocked || lessonLocked || sequenceLocked,
+                        placeholder = isPlaceholder,
+                        isFirst = index == 0,
+                        isLast = index == lessons.lastIndex,
+                        modifier = Modifier.animateItem(),
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             when {
@@ -1839,82 +1933,15 @@ fun ProgrammeDetailScreen(
                                 else -> nav(Route.Session(lesson.id))
                             }
                         }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            done -> MaterialTheme.colorScheme.primary
-                                            isCurrent -> MaterialTheme.colorScheme.secondaryContainer
-                                            else -> MaterialTheme.colorScheme.surfaceVariant
-                                        }
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                when {
-                                    done -> PawIcon(
-                                        PawIconName.Check,
-                                        modifier = Modifier.size(26.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                    lessonLocked || programmeLocked -> PawIcon(
-                                        PawIconName.Lock,
-                                        modifier = Modifier.size(24.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    sequenceLocked -> PawIcon(
-                                        PawIconName.Lock,
-                                        modifier = Modifier.size(24.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    else -> Text(
-                                        text = "${lesson.day}",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.size(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        plainLessonTitle(lesson.id, lesson.title),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                }
-                                CourseGuide.lesson(lesson.id)?.note
-                                    ?.takeIf { it.isNotBlank() }?.let { note ->
-                                        Text(
-                                            text = note,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                Text(
-                                    text = if (isPlaceholder) {
-                                    "Day ${lesson.day}  •  ${PlaceholderLessons.NOT_READY_LABEL}"
-                                } else {
-                                    "Day ${lesson.day} · ${lesson.minutes} min"
-                                },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
             }
 
             item(key = "go-deeper") {
-                GoDeeperSection(content = ui.content, programme = programme, nav = nav)
+                Column {
+                    Spacer(Modifier.height(PawSpacing.lg))
+                    GoDeeperSection(content = ui.content, programme = programme, nav = nav)
+                }
             }
 
             // P0-5: shown only when Woofz actually linked a short exam
@@ -1922,42 +1949,74 @@ fun ProgrammeDetailScreen(
             // The quiz is an option, never the gate to completion.
             if (programmeExam != null || certificateTitle != null) {
                 item(key = "certificate") {
-                    PawCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = programmeExam?.let { { nav(Route.Exam(programmeId = programme.id)) } }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                PawIcon(
-                                    PawIconName.Trophy,
-                                    modifier = Modifier.size(28.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                    // Notebook row like the lessons above it, not a card
+                    // with a number circle: hairline, trophy, title, meta.
+                    val certTitle = when {
+                        programmeComplete && certificateTitle != null ->
+                            "\"$certificateTitle\""
+                        programmeExam != null -> "Quiz"
+                        else -> certificateTitle ?: ""
+                    }
+                    val certMeta = when {
+                        programmeExam != null ->
+                            "${programmeExam.questions.size} questions"
+                        else -> "Certificate"
+                    }
+                    Column {
+                        Spacer(Modifier.height(PawSpacing.lg))
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .then(
+                                    if (programmeExam != null) {
+                                        Modifier.clickable(role = Role.Button) {
+                                            nav(Route.Exam(programmeId = programme.id))
+                                        }
+                                    } else Modifier
                                 )
-                            }
-                            Spacer(Modifier.size(14.dp))
+                                .padding(vertical = PawSpacing.md)
+                                .semantics {
+                                    contentDescription = "$certTitle. $certMeta."
+                                }
+                        ) {
+                            PawIcon(
+                                PawIconName.Trophy,
+                                modifier = Modifier.size(24.dp),
+                                tint = Berry
+                            )
+                            Spacer(Modifier.width(PawSpacing.md))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = when {
-                                        programmeComplete && certificateTitle != null ->
-                                            "\"$certificateTitle\""
-                                        programmeExam != null ->
-                                            "Quiz · ${programmeExam.questions.size}"
-                                        else -> certificateTitle ?: ""
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = certTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = certMeta,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
                             if (programmeExam != null) {
-                                PawIcon(PawIconName.ChevronRight, modifier = Modifier.size(24.dp))
+                                PawIcon(
+                                    PawIconName.ChevronRight,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
                     }
                 }
             }
@@ -1970,7 +2029,7 @@ fun ProgrammeDetailScreen(
             Column(
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .padding(horizontal = PawSpacing.gutter, vertical = PawSpacing.lg)
             ) {
                 val currentLesson = lessons.getOrNull(currentIndex)
                 PrimaryButton(
@@ -2014,12 +2073,165 @@ fun ProgrammeDetailScreen(
             title = { Text("Locked") },
             text = { Text(message, style = MaterialTheme.typography.bodyLarge) },
             confirmButton = {
-                TextButton(onClick = { lockedMessage = null }) { Text("Close") }
+                TextButton(
+                    onClick = { lockedMessage = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Close") }
             }
         )
     }
 }
 
+
+/**
+ * One lesson on the lead line: rail node (done / next / locked / day),
+ * cover thumb, title, one-line note, meta. Notebook row, not a card —
+ * the rail runs unbroken down the programme. Whole row is the target.
+ */
+@Composable
+private fun LessonLeadRow(
+    title: String,
+    note: String?,
+    meta: String,
+    day: Int,
+    lessonId: String,
+    programmeId: String,
+    done: Boolean,
+    current: Boolean,
+    locked: Boolean,
+    placeholder: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val state = when {
+        done -> "Done"
+        placeholder -> "Not ready"
+        locked -> "Locked"
+        current -> "Next"
+        else -> "Day $day"
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .heightIn(min = 72.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "$title. $meta. $state." }
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(32.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(PawSpacing.sm)
+                    .background(
+                        if (isFirst) Color.Transparent else Berry.copy(alpha = 0.45f)
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .then(
+                        when {
+                            done || current -> Modifier.background(Berry)
+                            else -> Modifier.border(
+                                1.5.dp,
+                                MaterialTheme.colorScheme.outline,
+                                CircleShape
+                            )
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    done -> PawIcon(
+                        PawIconName.Check,
+                        modifier = Modifier.size(16.dp),
+                        tint = OnBerry
+                    )
+                    locked -> PawIcon(
+                        PawIconName.Lock,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (current) OnBerry
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> Text(
+                        text = "$day",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (current) OnBerry
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .weight(1f)
+                    .background(
+                        if (isLast) Color.Transparent else Berry.copy(alpha = 0.45f)
+                    )
+            )
+        }
+        Spacer(Modifier.width(PawSpacing.sm))
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .padding(vertical = PawSpacing.sm)
+        ) {
+            LessonCoverPackImage(
+                lessonId = lessonId,
+                programmeId = programmeId,
+                contentDescription = null,
+                title = title,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .alpha(if (locked || placeholder) 0.55f else 1f)
+            )
+        }
+        Spacer(Modifier.width(PawSpacing.md))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .align(Alignment.CenterVertically)
+                .padding(vertical = PawSpacing.sm)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
+                color = if (current) Berry
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
 
 @Composable
 private fun BreedCard(
@@ -2031,8 +2243,8 @@ private fun BreedCard(
     Column(
         modifier = Modifier
             .width(168.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(12.dp)
     ) {
@@ -2091,7 +2303,7 @@ private fun LoadingState() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        DogIllustration(modifier = Modifier.size(150.dp), seed = 3, happy = true)
+        DogIllustration(modifier = Modifier.size(144.dp), seed = 3, happy = true)
         Spacer(Modifier.height(20.dp))
         CircularProgressIndicator()
         Spacer(Modifier.height(16.dp))

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -38,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,15 +47,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.ContentPack
 import com.krish.pawcoach.data.CourseGuide
 import com.krish.pawcoach.data.CurriculumPath
 import com.krish.pawcoach.data.Logic
-import com.krish.pawcoach.platform.AutoDownloads
-import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.DogAvatar
@@ -174,28 +170,8 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
         }
 
-        // One quiet line, only while videos are actually downloading.
-        item(key = "downloading") {
-            val context = LocalContext.current
-            val autoWorks by remember(context) {
-                WorkManager.getInstance(context.applicationContext)
-                    .getWorkInfosForUniqueWorkFlow(AutoDownloads.UNIQUE_WORK_NAME)
-            }.collectAsStateWithLifecycle(initialValue = emptyList())
-            val running = autoWorks.firstOrNull { it.state == WorkInfo.State.RUNNING }
-            if (running != null) {
-                val percent = running.progress.getInt(PackManager.KEY_PROGRESS, -1)
-                Text(
-                    text = if (percent in 0..100) {
-                        "Videos · $percent%"
-                    } else {
-                        "Videos downloading"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        // No download status here (P2-6): it just arrives; Settings
+        // owns status. (Also removes the phantom spacedBy slot, P2-2.)
 
         if (ui.user.dogs.size > 1) {
             item(key = "dog-switcher") {
@@ -323,33 +299,49 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
         }
 
-        item(key = "rows") {
-            Column {
-                val firstDue = dueReminders.firstOrNull()
-                if (firstDue != null) HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-                if (firstDue != null) CompactRow(
-                    icon = PawIconName.Bell,
-                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = firstDue?.title ?: "Care",
-                    meta = when {
-                        firstDue == null -> "Nothing due"
-                        firstDue.dueEpochDay < today -> "Overdue" +
-                            if (dueReminders.size > 1) " · +${dueReminders.size - 1}" else ""
-                        firstDue.dueEpochDay == today -> "Due today" +
-                            if (dueReminders.size > 1) " · +${dueReminders.size - 1}" else ""
-                        else -> "Due tomorrow" +
-                            if (dueReminders.size > 1) " · +${dueReminders.size - 1}" else ""
-                    },
-                    trailing = PawIconName.ChevronRight,
-                    onClick = { nav(Route.Main(Tab.Care)) }
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        // Gate the item, not just its content (P2-2): an empty item
+        // still consumes a spacedBy slot and shifts the rhythm.
+        if (dueReminders.isNotEmpty()) {
+            item(key = "rows") {
+                Column {
+                    val firstDue = dueReminders.first()
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    CompactRow(
+                        icon = PawIconName.Bell,
+                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = firstDue.title,
+                        meta = when {
+                            firstDue.dueEpochDay < today -> "Overdue" +
+                                if (dueReminders.size > 1) {
+                                    " · +${dueReminders.size - 1}"
+                                } else {
+                                    ""
+                                }
+                            firstDue.dueEpochDay == today -> "Due today" +
+                                if (dueReminders.size > 1) {
+                                    " · +${dueReminders.size - 1}"
+                                } else {
+                                    ""
+                                }
+                            else -> "Due tomorrow" +
+                                if (dueReminders.size > 1) {
+                                    " · +${dueReminders.size - 1}"
+                                } else {
+                                    ""
+                                }
+                        },
+                        trailing = PawIconName.ChevronRight,
+                        onClick = { nav(Route.Main(Tab.Care)) }
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
             }
         }
     }
-
 }
 
 @Composable
@@ -375,23 +367,29 @@ private fun NextSessionHero(
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = courseTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = tokens.onDeepSurface.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    // 48dp hit area, visual size unchanged: the course
+                    // link is a primary path, one hand, leash in other.
+                    Box(
                         modifier = if (onOpenCourse != null) {
                             Modifier
+                                .widthIn(min = 48.dp)
+                                .heightIn(min = 48.dp)
                                 .clickable(role = Role.Button, onClick = onOpenCourse)
                                 .semantics {
                                     contentDescription = "Open course: $courseTitle"
                                 }
-                                .padding(vertical = 4.dp)
-                        } else Modifier
-                    )
-                    Spacer(Modifier.height(4.dp))
+                        } else Modifier.heightIn(min = 48.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = courseTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = tokens.onDeepSurface.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
                         text = lessonTitle,
                         style = MaterialTheme.typography.headlineSmall,
@@ -400,7 +398,7 @@ private fun NextSessionHero(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = listOfNotNull(
                             "Day $day · $minutes min",

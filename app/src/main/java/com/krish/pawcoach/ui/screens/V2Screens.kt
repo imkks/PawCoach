@@ -66,11 +66,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.krish.pawcoach.data.MediaWiring
+import com.krish.pawcoach.ui.art.DogAvatar
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
 import com.krish.pawcoach.ui.components.ArticlePackImage
+import com.krish.pawcoach.ui.components.BreedPackImage
 import com.krish.pawcoach.ui.components.CommandPackImage
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.LessonCoverPackImage
@@ -195,7 +197,7 @@ fun v2PlaceholderPacks(): List<PackUi> = listOf(
     PackUi("video.puppy-foundations", "Puppy Foundations video", "12 videos", 142, PackState.Installed, version = "1.3"),
     PackUi("video.recall-mastery", "Recall Mastery video", "9 videos", 118, PackState.UpdateAvailable, version = "1.1"),
     PackUi("video.loose-lead", "Loose-Lead Walking video", "8 videos", 96, PackState.NotDownloaded),
-    PackUi("breeds.media", "Breed guide photos", "786 breeds", 210, PackState.NotDownloaded),
+    PackUi("breeds.media", "Breed guide photos", "815 breeds", 210, PackState.NotDownloaded),
     PackUi("lang.ru", "Russian language pack", "Russian", 34, PackState.Error, error = "Interrupted. Retry."),
     PackUi("audio.trainer-tips", "Trainer-tips audio", "24 lessons", 47, PackState.NotDownloaded)
 )
@@ -866,11 +868,11 @@ fun CatalogueSearchScreen(
 }
 
 /**
- * Search row thumbnail: real CDN cover/thumb where one is published
- * (40 GoDog lessons, 9 GoDog programmes via first lesson, 20 health
- * articles), a quiet kind icon
- * otherwise. No boost — a list of results must not thrash the queue;
- * health + the current course are already fronted.
+ * Search row thumbnail: real CDN cover/thumb where a pack carries one
+ * (40 GoDog lessons, programmes, 20 health articles, commands, and
+ * breed photos from breed-media.all once it publishes — avatar until
+ * then), a quiet kind icon otherwise. No boost — a list of results
+ * must not thrash the queue; image packs are already fronted.
  */
 @Composable
 private fun SearchThumb(item: SearchItemUi) = MediaThumb(
@@ -940,6 +942,14 @@ private fun MediaThumb(
             title = item.title,
             boostOnMissing = false,
             modifier = slot
+        )
+        MediaWiring.SearchMediaKind.BREED_PHOTO -> BreedPackImage(
+            breedId = media.mediaId,
+            breedName = item.title,
+            contentDescription = null,
+            boostOnMissing = false,
+            modifier = slot,
+            fallback = { DogAvatar(name = item.title, size = 48.dp) }
         )
         MediaWiring.SearchMediaKind.ARTICLE_THUMB -> ArticlePackImage(
             articleId = media.mediaId,

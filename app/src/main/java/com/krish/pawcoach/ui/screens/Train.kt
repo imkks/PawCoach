@@ -2267,6 +2267,7 @@ private fun BreedCard(
             BreedPackImage(
                 breedId = breed.id,
                 breedName = breed.name,
+                boostOnMissing = false,
                 contentDescription = null,
                 modifier = Modifier.size(44.dp)
                     .clip(RoundedCornerShape(12.dp)),

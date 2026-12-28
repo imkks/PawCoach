@@ -13,9 +13,10 @@ package com.krish.pawcoach.data
  * "Real" pack = a manifest entry that is actually published: not the
  * bundled core and not a placeholder (placeholder = no SHA-256 yet /
  * placeholder version, i.e. no file on the CDN to fetch and nothing to
- * verify against). Today that is exactly 10 packs — 9 GoDog course-video
- * packs + health-media.all, ~143 MB. Placeholder rows join the queue
- * automatically once they are published with a checksum.
+ * verify against). Today that is 12 packs — 9 GoDog course-video packs,
+ * health-media.all, woofz-media.all and woofz-audio.sfx. Placeholder
+ * rows (breed-media.all today: zip built, upload pending) join the
+ * queue automatically once published with a checksum.
  */
 
 /** User setting: when may packs download themselves? Default Wi-Fi only. */
@@ -104,14 +105,52 @@ object AutoDownloadPlanner {
                 PackImagePaths.isImageOnlyPack(it) &&
                     (it.estSizeMb ?: Double.MAX_VALUE) <= IMAGE_FRONT_MAX_MB
             }
+            // Smallest first: health (0.53 MB) before woofz-media
+            // (0.82 MB) regardless of manifest order.
+            .sortedBy { it.estSizeMb ?: Double.MAX_VALUE }
             .map { it.id }
+
+    /**
+     * Cap for the second image tier. breed-media.all is 20.3 MB of
+     * photos for all 815 breeds: worth landing before the video packs
+     * (every breed card/picker/search row lights up at once), but it
+     * must not jump the tiny packs above or a boosted course. A pack
+     * fatter than this queues in manifest order like everything else.
+     */
+    const val IMAGE_PACK_MAX_MB: Double = 24.0
+
+    /**
+     * Image-only packs too fat for [imageFrontPackIds] but still
+     * image-first: queued after the tiny packs and the boosted pack,
+     * ahead of path-course video. Empty until breed-media.all
+     * publishes (placeholder packs are never auto-downloadable).
+     */
+    fun imagePackIds(entries: List<PackManifestEntry>): List<String> =
+        autoDownloadable(entries)
+            .filter {
+                PackImagePaths.isImageOnlyPack(it) &&
+                    (it.estSizeMb ?: Double.MAX_VALUE) > IMAGE_FRONT_MAX_MB &&
+                    (it.estSizeMb ?: Double.MAX_VALUE) <= IMAGE_PACK_MAX_MB
+            }
+            .sortedBy { it.estSizeMb ?: Double.MAX_VALUE }
+            .map { it.id }
+
+    /**
+     * May a visible slot boost this pack? Only a published pack can
+     * queue; boosting a placeholder (breed-media.all before upload)
+     * must be a no-op, never a queue rebuild chasing a 404.
+     */
+    fun isBoostable(entry: PackManifestEntry?): Boolean =
+        entry != null && isAutoDownloadable(entry)
 
     /**
      * Download order (image-first, Lane 3): [frontPackIds] first (tiny
      * image-only packs, see [imageFrontPackIds] — health-media.all is
      * 0.53 MB, seconds, so Care/article/topic slots light up before
      * any video pack), then the boosted pack (the lesson/course the
-     * owner just opened), then the user's own path courses in path
+     * owner just opened), then [imagePackIds] (fatter image-only packs
+     * — breed-media.all at 20.3 MB: after the tiny packs and the boost,
+     * ahead of video), then the user's own path courses in path
      * order ([pathProgrammeIds] = CurriculumPath.queueForAnchor
      * output: foundations, current course, gap-fill), then every
      * remaining pack in manifest order. Installed, excluded
@@ -131,7 +170,8 @@ object AutoDownloadPlanner {
         installedIds: Set<String>,
         excludedIds: Set<String> = emptySet(),
         boostPackId: String? = null,
-        frontPackIds: List<String> = emptyList()
+        frontPackIds: List<String> = emptyList(),
+        imagePackIds: List<String> = emptyList()
     ): List<PackManifestEntry> {
         val eligible = autoDownloadable(entries)
             .filter { it.id !in installedIds && it.id !in excludedIds }
@@ -141,6 +181,9 @@ object AutoDownloadPlanner {
             byId[packId]?.let { ordered[it.id] = it }
         }
         boostPackId?.let { byId[it]?.let { e -> ordered[e.id] = e } }
+        for (packId in imagePackIds) {
+            byId[packId]?.let { ordered[it.id] = it }
+        }
         for (programmeId in pathProgrammeIds) {
             val packId = packIdForProgramme(programmeId) ?: continue
             byId[packId]?.let { ordered[it.id] = it }

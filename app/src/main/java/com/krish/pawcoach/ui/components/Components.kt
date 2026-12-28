@@ -1018,9 +1018,13 @@ fun HealthTopicPackImage(
 }
 
 /**
- * Breed photo slot. breed-media.all is still a placeholder pack, so
- * this shows the designed fallback today and the real photo the day
- * that pack is published — no call-site change needed then.
+ * Breed photo slot (adult, or puppy with [puppy] = true). Wired to
+ * breed-media.all with boost: while that pack is still a manifest
+ * placeholder AutoDownloads.boost no-ops (unpublished packs never
+ * queue), so today this shows the designed fallback; the day the pack
+ * publishes, a visible breed slot pulls it to the front of the queue.
+ * List rows pass boostOnMissing = false — the queue already fronts
+ * image packs, and many rows must not thrash it.
  */
 @Composable
 fun BreedPackImage(
@@ -1029,18 +1033,20 @@ fun BreedPackImage(
     modifier: Modifier = Modifier,
     seed: Int = artSeedFor(breedId),
     breedName: String = "",
+    puppy: Boolean = false,
+    boostOnMissing: Boolean = true,
     /** Small slots pass the breed avatar instead of the full fallback. */
     fallback: (@Composable (Modifier) -> Unit)? = null
 ) {
     PackImage(
-        imageKey = "breed:$breedId",
-        packId = null, // placeholder pack: never boost, never wait
-        resolve = { context -> MediaEngine.resolveBreedImage(context, breedId) },
+        imageKey = if (puppy) "breed-puppy:$breedId" else "breed:$breedId",
+        packId = PackImagePaths.BREED_PACK_ID,
+        resolve = { context -> MediaEngine.resolveBreedImage(context, breedId, puppy) },
         contentDescription = contentDescription,
         modifier = modifier,
         seed = seed,
         maxDimensionPx = 720,
-        boostOnMissing = false,
+        boostOnMissing = boostOnMissing,
         context = ArtContext.Breed,
         breedName = breedName.ifBlank { contentDescription ?: "" },
         fallback = fallback ?: { slotModifier ->

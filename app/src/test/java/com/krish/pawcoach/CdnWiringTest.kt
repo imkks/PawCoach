@@ -161,9 +161,22 @@ class CdnWiringTest {
             }
         )
 
-        // Commands now resolve via woofz-media.all; breeds/solvers stay quiet.
+        // Commands resolve via woofz-media.all; breeds resolve to
+        // breed-media.all (fallback until that pack publishes);
+        // solvers stay quiet.
         assertEquals(815, items.count { it.type == SearchItemType.BREED })
-        assertEquals(0, mediaOf(SearchItemType.BREED).size)
+        val breedMedia = mediaOf(SearchItemType.BREED)
+        assertEquals(815, breedMedia.size)
+        assertTrue(
+            breedMedia.all {
+                it.kind == MediaWiring.SearchMediaKind.BREED_PHOTO &&
+                    PackImagePaths.breedImage(it.mediaId).first() ==
+                    "breed/${it.mediaId}-adult.webp" &&
+                    PackImagePaths.breedPuppyImage(it.mediaId).first() ==
+                    "breed/${it.mediaId}-puppy.webp"
+            }
+        )
+        assertEquals(PackImagePaths.BREED_PACK_ID, "breed-media.all")
         assertEquals(70, mediaOf(SearchItemType.COMMAND).size)
         assertEquals(0, mediaOf(SearchItemType.SOLVER).size)
     }

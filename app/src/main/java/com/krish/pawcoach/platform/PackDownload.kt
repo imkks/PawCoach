@@ -830,7 +830,11 @@ object AutoDownloads {
             // Tiny image-only packs (health covers, 0.53 MB) land in
             // seconds instead of after ~143 MB of course video; path
             // courses still come before everything else.
-            frontPackIds = AutoDownloadPlanner.imageFrontPackIds(registry.entries)
+            frontPackIds = AutoDownloadPlanner.imageFrontPackIds(registry.entries),
+            // breed-media.all (20.3 MB of breed photos) after the tiny
+            // packs + boost, ahead of course video; empty while the
+            // breed pack is still a placeholder.
+            imagePackIds = AutoDownloadPlanner.imagePackIds(registry.entries)
         )
         if (queue.isEmpty()) {
             cancel(appContext)
@@ -875,6 +879,13 @@ object AutoDownloads {
      */
     fun boost(context: Context, packId: String) {
         val appContext = context.applicationContext
+        // Placeholder/unpublished packs never queue: a breed slot
+        // boosting breed-media.all before its upload must not rebuild
+        // the queue chasing a file that is not on the CDN yet.
+        if (!AutoDownloadPlanner.isBoostable(
+                PackManager.loadManifest(appContext).byId(packId)
+            )
+        ) return
         if (mode(appContext) == AutoDownloadMode.OFF || isPaused(appContext)) return
         if (PackManager.isInstalled(appContext, packId)) return
         if (packId in failedPackIds(appContext)) return

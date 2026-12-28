@@ -6,13 +6,16 @@ package com.krish.pawcoach.data
  *
  * Published today (CDN-AUDIT.md, verified 2026-12-27/28): the 9 GoDog
  * course packs (`gd-video.*`: 40 lesson covers + videos + 131 step
- * images) and `health-media.all` (20 article covers/thumbs + 3 topic
- * icons). Everything else — Woofz lessons/programmes/articles, breeds,
- * solvers, commands — has no published media; those slots keep the
- * designed animated fallback and must never promise an image/video
- * that cannot arrive. Breed slots are the one deliberate exception:
- * they resolve through [PackImagePaths.breedImage] so publishing
- * `breed-media.all` lights them up with no call-site change.
+ * images), `health-media.all` (20 article covers/thumbs + 3 topic
+ * icons) and `woofz-media.all` (command/programme/certificate art).
+ * Breed slots resolve through [PackImagePaths.breedImage] against
+ * `breed-media.all` (815 breeds, adult+puppy; zip built 2026-12-28,
+ * upload pending, manifest still placeholder) so publishing that one
+ * pack lights up detail, picker, cards, favourites and search rows
+ * with no call-site change; until then they keep the designed
+ * fallback and boost no-ops. Everything else with no pack behind it
+ * (solvers, Woofz lessons) must never promise media that cannot
+ * arrive.
  */
 object MediaWiring {
 
@@ -65,7 +68,13 @@ object MediaWiring {
     fun showLessonVideoRow(programmeId: String, hasLocalVideo: Boolean): Boolean =
         hasPublishedLessonMedia(programmeId) || hasLocalVideo
 
-    enum class SearchMediaKind { LESSON_COVER, ARTICLE_THUMB, PROGRAMME_COVER, COMMAND_ICON }
+    enum class SearchMediaKind {
+        LESSON_COVER, ARTICLE_THUMB, PROGRAMME_COVER, COMMAND_ICON, BREED_PHOTO
+    }
+
+    /** True when this id is a breed the breed-media.all pack carries. */
+    fun hasBreedMedia(breedId: String): Boolean =
+        breedId.startsWith("wz-breed-") || breedId.startsWith("gd-breed-")
 
     /** Thumbnail a search row may show; [mediaId] is the image's own id. */
     data class SearchMedia(
@@ -77,9 +86,9 @@ object MediaWiring {
 
     /**
      * Media for one search result, or null for the quiet fallback
-     * (command/solver/breed/Woofz rows: no published media exists —
-     * breed cards/picker carry the future breed-photo slot, search
-     * rows stay quiet until that pack actually publishes).
+     * (solver/Woofz-lesson rows: no pack exists). Breed rows resolve
+     * to breed-media.all like every other breed slot — fallback until
+     * that pack publishes, photo after, no search change needed.
      * [programmeId] is the lesson's programme; [coverLessonId] is a
      * programme's first lesson.
      */
@@ -111,6 +120,10 @@ object MediaWiring {
         "command" ->
             if (hasPublishedCommandMedia(id)) {
                 SearchMedia(SearchMediaKind.COMMAND_ICON, id)
+            } else null
+        "breed" ->
+            if (hasBreedMedia(id)) {
+                SearchMedia(SearchMediaKind.BREED_PHOTO, id)
             } else null
         else -> null
     }

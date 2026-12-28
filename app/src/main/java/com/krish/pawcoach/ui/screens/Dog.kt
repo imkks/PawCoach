@@ -368,6 +368,7 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                     row.kind == "Breed" -> BreedPackImage(
                                         breedId = row.id,
                                         breedName = title,
+                                        boostOnMissing = false,
                                         contentDescription = null,
                                         modifier = Modifier.size(40.dp)
                                             .clip(RoundedCornerShape(10.dp)),

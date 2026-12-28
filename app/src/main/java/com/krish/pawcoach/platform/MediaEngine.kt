@@ -408,17 +408,22 @@ class MediaEngine {
         }
 
         /**
-         * Breed photo (`images/breeds/<breedId>.webp`). The breed pack
-         * is still a manifest placeholder, so this resolves null today
-         * and the slot shows its designed fallback — wired and ready
-         * for the day breed-media.all is published, no call-site change.
+         * Breed photo (`breed/<breedId>-adult.webp`, or `-puppy` when
+         * [puppy]). breed-media.all is still a manifest placeholder
+         * (zip built, upload pending), so this resolves null today and
+         * the slot shows its designed fallback — publishing the pack
+         * lights every breed slot up with no call-site change.
          */
         fun resolveBreedImage(
             context: Context,
             breedId: String,
+            puppy: Boolean = false,
             packId: String? = com.krish.pawcoach.data.PackImagePaths.BREED_PACK_ID
         ): File? = resolveImageCandidates(
-            context, com.krish.pawcoach.data.PackImagePaths.breedImage(breedId), packId
+            context,
+            if (puppy) com.krish.pawcoach.data.PackImagePaths.breedPuppyImage(breedId)
+            else com.krish.pawcoach.data.PackImagePaths.breedImage(breedId),
+            packId
         )
 
         /**

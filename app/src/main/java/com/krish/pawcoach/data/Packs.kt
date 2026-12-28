@@ -391,7 +391,7 @@ object PackImagePaths {
     /** Pack that carries training sound effects & clicker audio variants. */
     const val WOOFZ_AUDIO_PACK_ID = "woofz-audio.sfx"
 
-    /** Future breed-photo pack (placeholder in the manifest today). */
+    /** Breed-photo pack (placeholder until its zip is on the CDN). */
     const val BREED_PACK_ID = "breed-media.all"
 
     /** Extensions in preference order; packs ship WebP (API 26+ safe). */
@@ -439,9 +439,19 @@ object PackImagePaths {
     /** Sound effect MP3 inside woofz-audio.sfx, e.g. audio/clicker_v1.mp3 */
     fun audioSfx(name: String): String = "audio/${name.trim().lowercase()}.mp3"
 
-    /** Breed photo (layout reserved for breed-media.all when published). */
+    /**
+     * Adult breed photo. breed-media.all 1.0.0 layout (built + verified
+     * 2026-12-28, 815 ids): `breed/<breedId>-adult.webp`. The legacy
+     * reserved layout stays as fallback so an older pack still resolves.
+     */
     fun breedImage(breedId: String): List<String> =
-        candidates("images/breeds", breedId)
+        candidates("breed", "${breedId}-adult") +
+            candidates("images/breeds", breedId)
+
+    /** Puppy breed photo: `breed/<breedId>-puppy.webp`, legacy fallback. */
+    fun breedPuppyImage(breedId: String): List<String> =
+        candidates("breed", "${breedId}-puppy") +
+            candidates("images/breeds", "${breedId}_puppy")
 
     /**
      * Which pack carries this article's cover, or null when no published

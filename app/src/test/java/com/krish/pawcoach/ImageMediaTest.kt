@@ -108,9 +108,22 @@ class ImageMediaTest {
             "images/health/topic_vaccination.webp",
             PackImagePaths.healthTopic("Vaccination").first()
         )
+        // breed-media.all 1.0.0 layout first, legacy layout as fallback.
         assertEquals(
-            "images/breeds/wz-breed-affenpinscher.webp",
+            "breed/wz-breed-affenpinscher-adult.webp",
             PackImagePaths.breedImage("wz-breed-affenpinscher").first()
+        )
+        assertTrue(
+            "images/breeds/wz-breed-affenpinscher.webp" in
+                PackImagePaths.breedImage("wz-breed-affenpinscher")
+        )
+        assertEquals(
+            "breed/wz-breed-affenpinscher-puppy.webp",
+            PackImagePaths.breedPuppyImage("wz-breed-affenpinscher").first()
+        )
+        assertTrue(
+            "images/breeds/wz-breed-affenpinscher_puppy.webp" in
+                PackImagePaths.breedPuppyImage("wz-breed-affenpinscher")
         )
     }
 
@@ -279,6 +292,71 @@ class ImageMediaTest {
         assertEquals(
             listOf("health-media.all"),
             AutoDownloadPlanner.imageFrontPackIds(entries)
+        )
+        // Over the image-tier cap too: queues in manifest order.
+        assertEquals(emptyList<String>(), AutoDownloadPlanner.imagePackIds(entries))
+    }
+
+    @Test
+    fun breedPackQueuesAfterTinyPacksAndBoostAheadOfVideo() {
+        // As published: breed-media.all 1.0.0, 20.33 MB, webp only.
+        val entries = manifest().filter { it.id != "breed-media.all" } + listOf(
+            pack(
+                "woofz-media.all", 0.82,
+                contentType = "illustration", mediaTypes = "webp"
+            ),
+            pack(
+                "breed-media.all", 20.33,
+                contentType = "breed_media", mediaTypes = "webp"
+            )
+        )
+        // Tiny tier, smallest first; breed is NOT in it.
+        assertEquals(
+            listOf("health-media.all", "woofz-media.all"),
+            AutoDownloadPlanner.imageFrontPackIds(entries)
+        )
+        assertEquals(
+            listOf("breed-media.all"),
+            AutoDownloadPlanner.imagePackIds(entries)
+        )
+        val queue = AutoDownloadPlanner.queue(
+            entries = entries,
+            pathProgrammeIds = listOf("gd-prog-essential", "gd-prog-basic"),
+            installedIds = emptySet(),
+            boostPackId = "gd-video.games",
+            frontPackIds = AutoDownloadPlanner.imageFrontPackIds(entries),
+            imagePackIds = AutoDownloadPlanner.imagePackIds(entries)
+        ).map { it.id }
+        // Tiny packs, then the boost, then breed photos, then path video.
+        assertEquals(
+            listOf(
+                "health-media.all", "woofz-media.all", "gd-video.games",
+                "breed-media.all", "gd-video.essential", "gd-video.basic"
+            ),
+            queue.take(6)
+        )
+        assertEquals(queue.size, queue.toSet().size)
+    }
+
+    @Test
+    fun placeholderBreedPackNeverQueuesOrBoosts() {
+        // Today's manifest: breed-media.all is a placeholder (zip built,
+        // upload pending) — no queue slot, and a visible breed slot
+        // boosting it must no-op instead of chasing a 404.
+        assertEquals(
+            emptyList<String>(),
+            AutoDownloadPlanner.imagePackIds(manifest())
+        )
+        val placeholder = manifest().first { it.id == "breed-media.all" }
+        assertFalse(AutoDownloadPlanner.isBoostable(placeholder))
+        assertFalse(AutoDownloadPlanner.isBoostable(null))
+        assertTrue(
+            AutoDownloadPlanner.isBoostable(
+                pack(
+                    "breed-media.all", 20.33,
+                    contentType = "breed_media", mediaTypes = "webp"
+                )
+            )
         )
     }
 

@@ -323,6 +323,7 @@ fun OnboardingScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                             BreedPackImage(
                                                 breedId = breedId,
                                                 breedName = breedName,
+                                                boostOnMissing = false,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(28.dp)
                                                     .clip(RoundedCornerShape(8.dp)),

@@ -80,7 +80,7 @@ object SolverSafety {
     fun isAssessmentVisible(solver: Solver, premiumUnlocked: Boolean): Boolean =
         isSafetyVisible(solver, premiumUnlocked)
 
-    /** Only the day-by-day protocol itself may sit behind Premium. */
+    /** Legacy gate check; unlock-all means callers pass premiumUnlocked=true. */
     fun isProtocolLocked(solver: Solver, premiumUnlocked: Boolean): Boolean =
         solver.premium && !premiumUnlocked
 

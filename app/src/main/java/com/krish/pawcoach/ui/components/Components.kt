@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.PackImagePaths
 import com.krish.pawcoach.platform.AutoDownloads
 import com.krish.pawcoach.platform.MediaEngine
@@ -433,6 +434,8 @@ fun SecondaryButton(
 fun ChipPill(
     text: String,
     selected: Boolean,
+    /** Optional leading image (health topic icon, breed photo). */
+    leading: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val tokens = LocalPawTokens.current
@@ -474,7 +477,12 @@ fun ChipPill(
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (selected) {
+            if (leading != null) {
+                // Image carries the chip; selected still reads from the
+                // berry fill/border + semantics, no width jump for a check.
+                leading()
+                Spacer(modifier = Modifier.width(PawSpacing.sm))
+            } else if (selected) {
                 PawIcon(
                     name = PawIconName.Check,
                     modifier = Modifier.size(PawIcons.size),
@@ -691,39 +699,6 @@ fun StatPill(
 }
 
 /**
- * Premium marker: quiet berry-soft text badge, sentence case.
- * Renders nothing when [premium] is false, so callers can drop it
- * unconditionally next to a title.
- */
-@Composable
-fun LockBadge(premium: Boolean) {
-    if (!premium) return
-    val tokens = LocalPawTokens.current
-    val shape = RoundedCornerShape(PawRadius.control)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(tokens.signalSoft)
-            .semantics(mergeDescendants = true) { contentDescription = "Premium" }
-            .padding(horizontal = PawSpacing.sm, vertical = PawSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PawIcon(
-            name = PawIconName.Lock,
-            modifier = Modifier.size(PawIcons.size),
-            tint = tokens.onSignalSoft
-        )
-        Spacer(modifier = Modifier.width(PawSpacing.xs))
-        Text(
-            text = "Premium",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = tokens.onSignalSoft
-        )
-    }
-}
-
-/**
  * Empty state: the dog, one headline, one line, one next step.
  * The dog reads the state it is in — a ribbon and a grin for
  * "Course complete", a magnifier for a search miss, a heart for
@@ -892,7 +867,9 @@ fun ArticlePackImage(
     modifier: Modifier = Modifier,
     thumb: Boolean = false,
     seed: Int = artSeedFor(articleId),
-    title: String = ""
+    title: String = "",
+    /** List rows pass false: the queue already fronts health media. */
+    boostOnMissing: Boolean = true
 ) {
     PackImage(
         imageKey = if (thumb) "article-thumb:$articleId" else "article:$articleId",
@@ -905,6 +882,7 @@ fun ArticlePackImage(
         modifier = modifier,
         seed = seed,
         maxDimensionPx = if (thumb) 480 else 1080,
+        boostOnMissing = boostOnMissing,
         context = ArtContext.Article,
         title = title.ifBlank { contentDescription ?: "" }
     )
@@ -918,7 +896,14 @@ fun LessonCoverPackImage(
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
     seed: Int = artSeedFor(lessonId),
-    title: String = ""
+    title: String = "",
+    /**
+     * List rows (path/search/library) pass false: many visible rows
+     * boosting different packs would thrash the queue and jump ahead
+     * of health + the owner's current course. Detail/session slots
+     * keep the boost — the owner is looking at that lesson now.
+     */
+    boostOnMissing: Boolean = true
 ) {
     val packId = programmeId?.let { PackManager.packIdForProgramme(it) }
     PackImage(
@@ -929,9 +914,45 @@ fun LessonCoverPackImage(
         modifier = modifier,
         seed = seed,
         maxDimensionPx = 720,
+        boostOnMissing = boostOnMissing,
         context = ArtContext.Lesson,
         title = title.ifBlank { contentDescription ?: "" }
     )
+}
+
+/**
+ * Programme cover: a GoDog programme reuses its first lesson's cover
+ * (gd-video.<course>/images/lessons/<firstLessonId>.webp); a Woofz
+ * programme has no published cover, so it keeps the animated course
+ * dog — never a slot waiting on a pack that does not exist.
+ */
+@Composable
+fun ProgrammeCoverPackImage(
+    programmeId: String,
+    lessonIds: List<String>,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+    title: String = "",
+    boostOnMissing: Boolean = true
+) {
+    val coverLessonId = MediaWiring.programmeCoverLessonId(programmeId, lessonIds)
+    if (coverLessonId == null) {
+        DogIllustration(
+            modifier = modifier,
+            seed = artSeedFor(programmeId),
+            context = ArtContext.Course,
+            title = title
+        )
+    } else {
+        LessonCoverPackImage(
+            lessonId = coverLessonId,
+            programmeId = programmeId,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            title = title,
+            boostOnMissing = boostOnMissing
+        )
+    }
 }
 
 /** Health topic icon (vaccination / ticks / worms) from health-media.all. */
@@ -940,7 +961,8 @@ fun HealthTopicPackImage(
     topic: String,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
-    seed: Int = artSeedFor(topic)
+    seed: Int = artSeedFor(topic),
+    boostOnMissing: Boolean = true
 ) {
     PackImage(
         imageKey = "health-topic:${topic.lowercase()}",
@@ -950,6 +972,7 @@ fun HealthTopicPackImage(
         modifier = modifier,
         seed = seed,
         maxDimensionPx = 512,
+        boostOnMissing = boostOnMissing,
         context = ArtContext.Health,
         title = topic
     )
@@ -966,7 +989,9 @@ fun BreedPackImage(
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
     seed: Int = artSeedFor(breedId),
-    breedName: String = ""
+    breedName: String = "",
+    /** Small slots pass the breed avatar instead of the full fallback. */
+    fallback: (@Composable (Modifier) -> Unit)? = null
 ) {
     PackImage(
         imageKey = "breed:$breedId",
@@ -978,7 +1003,16 @@ fun BreedPackImage(
         maxDimensionPx = 720,
         boostOnMissing = false,
         context = ArtContext.Breed,
-        breedName = breedName.ifBlank { contentDescription ?: "" }
+        breedName = breedName.ifBlank { contentDescription ?: "" },
+        fallback = fallback ?: { slotModifier ->
+            PackImageFallback(
+                modifier = slotModifier,
+                seed = seed,
+                contentDescription = contentDescription,
+                context = ArtContext.Breed,
+                breedName = breedName.ifBlank { contentDescription ?: "" }
+            )
+        }
     )
 }
 

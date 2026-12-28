@@ -268,7 +268,9 @@ fun CatalogueSearchRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Uni
                     subtitle = r.subtitle,
                     meta = r.category,
                     premium = r.premium,
-                    note = r.note
+                    note = r.note,
+                    programmeId = r.programmeId,
+                    coverLessonId = r.coverLessonId
                 )
             }
         }
@@ -295,7 +297,10 @@ fun CollectionsRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     }
     val favourites = remember(ui.content, progress.favourites) {
         SearchV2.favouriteResults(ui.content, progress.favourites).map {
-            FavouriteUi(it.id, it.type.name, it.title, it.subtitle)
+            FavouriteUi(
+                it.id, it.type.name, it.title, it.subtitle,
+                programmeId = it.programmeId, coverLessonId = it.coverLessonId
+            )
         }
     }
     CollectionsScreen(
@@ -444,7 +449,7 @@ fun TrainerAudioRoute(vm: PawViewModel, back: () -> Unit) {
     DisposableEffect(engine) { onDispose { engine.release() } }
     val tracks = listOf(
         AudioTrackUi("trainer-1", "Trainer tip: reward timing", "PLACEHOLDER track — real audio in audio pack", 180),
-        AudioTrackUi("trainer-2", "Trainer tip: calm greetings", "PLACEHOLDER track — real audio in audio pack", 210, premium = true),
+        AudioTrackUi("trainer-2", "Trainer tip: calm greetings", "PLACEHOLDER track — real audio in audio pack", 210),
         AudioTrackUi("soothe-1", "Soothing sounds: rain", "PLACEHOLDER generated tone until sounds pack", 600),
         AudioTrackUi("soothe-2", "Soothing sounds: heartbeat", "PLACEHOLDER generated tone until sounds pack", 600)
     )
@@ -511,6 +516,7 @@ fun LessonVideoRoute(vm: PawViewModel, lessonId: String, nav: (Route) -> Unit, b
         // (animationStart/EndKey) were dropped in conversion, so there is
         // nothing truthful to seek with yet. Empty = no chapter list.
         chapters = emptyList(),
+        videoExpected = matchingPackId != null || videoFile != null,
         onBack = back,
         // Mark-complete from the player: placeholder/unknown lessons
         // complete nothing (completeLesson also guards), and Back

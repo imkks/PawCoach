@@ -6,7 +6,8 @@ import android.content.Context
  * Single switchboard for PawCoach v2 platform behaviour.
  *
  * Cost model:
- *  - the paywall is OFF while Krish reviews every feature unlocked;
+ *  - unlock-all (Krish, 2026-12-28): everything is free — no paywall
+ *    screen, badges, locks or premium packs anywhere user-facing;
  *  - content packs live on Cloudflare R2 (static object storage, zero egress
  *    fees) and auto-download once in the background, Wi-Fi only by default
  *    (no API server, no accounts, no uploads, no polling);
@@ -15,11 +16,13 @@ import android.content.Context
 object FeatureFlags {
 
     /**
-     * Master paywall switch. `false` = ALL content unlocked (premium
-     * programmes, solvers, exam, certificates) regardless of purchase state,
-     * so Krish can review the complete feature set.
+     * THE re-enable switch (code only, nothing user-facing).
+     * `false` = everything free: ContentLoader drops source-pack premium
+     * flags, every pack in the manifest is "free", auto-download queues
+     * all published packs, and there is no paywall route/screen/badge.
      *
-     * RE-ENABLE = flip this one line to `true`.
+     * RE-ENABLE = flip this one line to `true`, restore premium tiers in
+     * packs-manifest.json / Packs.kt table, and re-add a paywall screen.
      */
     const val PAYWALL_ENABLED: Boolean = false
 

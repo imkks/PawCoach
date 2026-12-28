@@ -296,7 +296,7 @@ class ImageMediaTest {
     }
 
     @Test
-    fun boostBeatsFrontPackAndInstalledFrontPackIsSkipped() {
+    fun frontImagePackBeatsBoostAndInstalledFrontPackIsSkipped() {
         val boosted = AutoDownloadPlanner.queue(
             entries = manifest(),
             pathProgrammeIds = listOf("gd-prog-essential"),
@@ -304,8 +304,10 @@ class ImageMediaTest {
             boostPackId = "gd-video.games",
             frontPackIds = listOf("health-media.all")
         ).map { it.id }
+        // Image-first: 0.53 MB health lands in seconds even when the
+        // owner just opened a lesson in another course.
         assertEquals(
-            listOf("gd-video.games", "health-media.all", "gd-video.essential"),
+            listOf("health-media.all", "gd-video.games", "gd-video.essential"),
             boosted.take(3)
         )
 

@@ -68,13 +68,13 @@ import com.krish.pawcoach.data.CourseGuide
 import com.krish.pawcoach.data.CurriculumPath
 import com.krish.pawcoach.data.Lesson
 import com.krish.pawcoach.data.LessonKind
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.LessonVideoStatus
 import com.krish.pawcoach.data.LessonStep
 import com.krish.pawcoach.data.PlaceholderLessons
 import com.krish.pawcoach.data.RepTarget
 import com.krish.pawcoach.data.Programme
 import com.krish.pawcoach.platform.AutoDownloads
-import com.krish.pawcoach.platform.FeatureFlags
 import com.krish.pawcoach.platform.MediaEngine
 import com.krish.pawcoach.platform.PawAudio
 import com.krish.pawcoach.platform.PackManager
@@ -88,8 +88,8 @@ import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.EmptyState
+import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.StepPackImage
-import com.krish.pawcoach.ui.components.LockBadge
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
@@ -151,7 +151,6 @@ fun SessionScreen(
     val dog = ui.user.activeDog()
     val progress = ui.user.activeProgress()
     val wasCompleted = remember(lessonId, ui.loaded) { lessonId in progress.completedLessons }
-    val locked = lesson.premium && !FeatureFlags.isPremiumUnlocked(ui.user.premium) && !wasCompleted
 
     val steps = remember(lesson.id) {
         // 339 pack steps are Woofz quiz cards (statement title, blank
@@ -222,11 +221,6 @@ fun SessionScreen(
         return
     }
 
-    if (locked) {
-        LockedSession(lesson = lesson, dogName = dog?.name ?: "your dog", nav = nav, back = back)
-        return
-    }
-
     LaunchedEffect(timerRunning, completed) {
         while (timerRunning && !completed) {
             delay(1000)
@@ -260,7 +254,6 @@ fun SessionScreen(
                 burst = burst,
                 nextLesson = followingLesson,
                 nextCourse = nextCourse,
-                premium = ui.user.premium,
                 nav = nav,
                 back = back
             )
@@ -762,7 +755,6 @@ private fun CelebrationScreen(
     burst: Int,
     nextLesson: Lesson?,
     nextCourse: Programme?,
-    premium: Boolean,
     nav: (Route) -> Unit,
     back: () -> Unit
 ) {
@@ -806,19 +798,13 @@ private fun CelebrationScreen(
             )
             Spacer(Modifier.height(32.dp))
             if (nextLesson != null) {
-                val nextLocked = nextLesson.premium &&
-                    !FeatureFlags.isPremiumUnlocked(premium)
                 PrimaryButton(
-                    text = if (nextLocked) {
-                        "Unlock next: ${nextLesson.title}"
-                    } else {
-                        "Next: ${nextLesson.title}"
-                    },
+                    text = "Next: ${nextLesson.title}",
                     modifier = Modifier.fillMaxWidth(),
-                    icon = if (nextLocked) PawIconName.Lock else PawIconName.Play
+                    icon = PawIconName.Play
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (nextLocked) nav(Route.Paywall) else nav(Route.Session(nextLesson.id))
+                    nav(Route.Session(nextLesson.id))
                 }
                 Spacer(Modifier.height(12.dp))
                 SecondaryButton(text = "Done", modifier = Modifier.fillMaxWidth()) {
@@ -912,57 +898,6 @@ private fun PlaceholderLessonScreen(
 }
 
 @Composable
-private fun LockedSession(
-    lesson: Lesson,
-    dogName: String,
-    nav: (Route) -> Unit,
-    back: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp)
-    ) {
-        ScreenHeader(title = lesson.category, subtitle = "Day ${lesson.day}", onBack = back)
-        Spacer(Modifier.height(24.dp))
-        DogIllustration(
-            modifier = Modifier.size(120.dp).alpha(0.55f),
-            seed = artSeedFor(lesson.id),
-            context = ArtContext.Lesson,
-            title = lesson.title
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = plainLessonTitle(lesson.id, lesson.title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
-            )
-            LockBadge(lesson.premium)
-        }
-        Spacer(Modifier.height(8.dp))
-        MetaLine(
-            "${lesson.minutes} min · ${lesson.steps.size} steps"
-        )
-        Spacer(Modifier.height(12.dp))
-        Spacer(Modifier.height(32.dp))
-        PrimaryButton(
-            text = "Unlock",
-            modifier = Modifier.fillMaxWidth(),
-            icon = PawIconName.Lock
-        ) {
-            nav(Route.Paywall)
-        }
-        Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
 private fun LoadingState() {
     Column(
         modifier = Modifier
@@ -1015,15 +950,20 @@ private fun LessonVideoRow(lesson: Lesson, nav: (Route) -> Unit) {
     }
 
     if (packId == null) {
-        // No video pack for this programme (e.g. Woofz lessons): plain
-        // video entry row.
+        // No published video pack for this programme (Woofz lessons):
+        // no video row at all. A "Watch video" row here led to a
+        // player with no file and an "Arriving" state that could
+        // never resolve. Steps below are the lesson. (A local file,
+        // if one ever exists, still gets its row.)
         val hasLocalVideo = remember(lesson.id) {
             MediaEngine.resolveLessonVideo(context, lesson.id) != null
         }
+        if (!MediaWiring.showLessonVideoRow(lesson.programmeId, hasLocalVideo)) {
+            return
+        }
         VideoRowShell(
-            icon = PawIconName.Play,
-            title = if (hasLocalVideo) "Watch video" else "Watch video",
-            meta = null,
+            lesson = lesson,
+            title = "Watch video",
             actionLabel = "Watch",
             onAction = { nav(Route.LessonVideo(lesson.id)) }
         )
@@ -1064,9 +1004,8 @@ private fun LessonVideoRow(lesson: Lesson, nav: (Route) -> Unit) {
     val captionRecap = isCaptionRecapLesson(lesson.id)
     if (hasVideo) {
         VideoRowShell(
-            icon = PawIconName.Play,
+            lesson = lesson,
             title = "Watch video",
-            meta = null,
             actionLabel = "Watch",
             onAction = { nav(Route.LessonVideo(lesson.id)) }
         )
@@ -1096,32 +1035,69 @@ private fun LessonVideoRow(lesson: Lesson, nav: (Route) -> Unit) {
     // One quiet line only because this lesson's video isn't here yet
     // (P2-6): no percent, no progress bar — status lives in Settings.
     Column {
-        Text(
-            text = when (status) {
-                LessonVideoStatus.MISSING_FILE ->
-                    "Video missing — practise the steps below."
-                LessonVideoStatus.PAUSED ->
-                    "Video paused in Settings — practise the steps below."
-                LessonVideoStatus.OFF ->
-                    "Video off in Settings — practise the steps below."
-                LessonVideoStatus.FAILED ->
-                    "Video couldn't arrive — check Settings, or practise below."
-                else -> "Video on its way — practise the steps below."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(vertical = 8.dp)
-        )
+        ) {
+            VideoCoverThumb(lesson)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = when (status) {
+                    LessonVideoStatus.MISSING_FILE ->
+                        "Video missing — practise the steps below."
+                    LessonVideoStatus.PAUSED ->
+                        "Video paused in Settings — practise the steps below."
+                    LessonVideoStatus.OFF ->
+                        "Video off in Settings — practise the steps below."
+                    LessonVideoStatus.FAILED ->
+                        "Video couldn't arrive — check Settings, or practise below."
+                    else -> "Video on its way — practise the steps below."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        }
         NotebookRule()
     }
 }
 
-/** One compact video row: icon, title, size/state meta, one action. */
+/** Lesson cover as the video thumbnail, play badge on its corner. */
+@Composable
+private fun VideoCoverThumb(lesson: Lesson) {
+    Box {
+        LessonCoverPackImage(
+            lessonId = lesson.id,
+            programmeId = lesson.programmeId,
+            contentDescription = null,
+            title = lesson.title,
+            // Session already boosts this pack for the video itself.
+            boostOnMissing = false,
+            modifier = Modifier.size(56.dp)
+                .clip(RoundedCornerShape(12.dp))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center
+        ) {
+            PawIcon(
+                PawIconName.Play,
+                modifier = Modifier.size(13.dp),
+                tint = MaterialTheme.colorScheme.onPrimary
+            )
+        }
+    }
+}
+
+/** One compact video row: cover thumbnail, title, one action. */
 @Composable
 private fun VideoRowShell(
-    icon: PawIconName,
+    lesson: Lesson,
     title: String,
-    meta: String?,
     actionLabel: String,
     onAction: () -> Unit
 ) {
@@ -1133,11 +1109,15 @@ private fun VideoRowShell(
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PawIcon(
-                icon,
-                modifier = Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
+            if (MediaWiring.hasPublishedLessonMedia(lesson.programmeId)) {
+                VideoCoverThumb(lesson)
+            } else {
+                PawIcon(
+                    PawIconName.Play,
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1147,7 +1127,6 @@ private fun VideoRowShell(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!meta.isNullOrBlank()) MetaLine(meta)
             }
             Spacer(Modifier.width(8.dp))
             Text(

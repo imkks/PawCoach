@@ -45,7 +45,11 @@ data class SearchResult(
     /** Placeholder / not-ready content: findable, honestly labelled, demoted. */
     val placeholder: Boolean = false,
     /** PawCoach-added label (e.g. "16 of 18 lessons not ready yet"); "" if none. */
-    val note: String = ""
+    val note: String = "",
+    /** Owning programme for lesson rows (cover pack lookup); "" otherwise. */
+    val programmeId: String = "",
+    /** First lesson id for programme rows (cover reuse); "" otherwise. */
+    val coverLessonId: String = ""
 )
 
 data class BreedRecommendation(
@@ -214,7 +218,8 @@ object SearchV2 {
                 category = programme.category, level = programme.level,
                 premium = programme.premium,
                 placeholder = PlaceholderLessons.isMostlyPlaceholder(programmeLessons),
-                note = note
+                note = note,
+                coverLessonId = programmeLessons.firstOrNull()?.id ?: ""
             )
             bodies += listOfNotNull(
                 programme.title, programme.description,
@@ -247,7 +252,8 @@ object SearchV2 {
                 },
                 category = lesson.category, premium = lesson.premium,
                 placeholder = placeholder,
-                note = if (placeholder) PlaceholderLessons.NOT_READY_LABEL else ""
+                note = if (placeholder) PlaceholderLessons.NOT_READY_LABEL else "",
+                programmeId = lesson.programmeId
             )
             // Placeholder converter text (incl. the false CDN-pack promise)
             // is never searchable body copy; the source outline titles are.
@@ -465,7 +471,9 @@ object SearchV2 {
                                 ?: p.title.ifBlank { p.id },
                             subtitle = CourseGuide.programme(p.id)?.subtitle ?: p.description,
                             category = p.category, level = p.level,
-                            premium = p.premium, score = 50
+                            premium = p.premium, score = 50,
+                            coverLessonId = safeListV2(p.lessonIds)
+                                .firstOrNull() ?: ""
                         ),
                         "The programme matched to ${breed.name}s."
                     )
@@ -543,7 +551,7 @@ object SearchV2 {
 
     // -------------------------------------------------------------- favourites
 
-    /** Free-tier favourites cap from the v2 plan (feature #7); premium is uncapped. */
+    /** Legacy cap constant; unlock-all means favourites are uncapped. */
     const val FREE_FAVOURITE_CAP = 20
 
     fun isFavourite(favourites: Set<String>, id: String): Boolean = id in favourites
@@ -551,9 +559,8 @@ object SearchV2 {
     fun toggleFavourite(favourites: Set<String>, id: String): Set<String> =
         if (id in favourites) favourites - id else favourites + id
 
-    /** False only when a free user at cap tries to add a new favourite. */
-    fun canAddFavourite(favourites: Set<String>, id: String, premium: Boolean): Boolean =
-        premium || id in favourites || favourites.size < FREE_FAVOURITE_CAP
+    /** Unlock-all: always true (kept for call-site compatibility). */
+    fun canAddFavourite(favourites: Set<String>, id: String, premium: Boolean): Boolean = true
 
     /** Favourite rows in catalogue order, grouped programme → solver. Unknown ids dropped. */
     fun favouriteResults(pack: ContentPack, favourites: Set<String>): List<SearchResult> =

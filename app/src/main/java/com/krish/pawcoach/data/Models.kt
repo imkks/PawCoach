@@ -41,8 +41,8 @@ data class Solver(
     val assessment: List<AssessmentQ> = emptyList(),
     val protocol: List<ProtocolDay> = emptyList(), val safety: String = "",
     /**
-     * Safety (and assessment triage) is never entitlement-gated, even when
-     * [premium] gates the protocol days. Forced true on load; see
+     * Safety (and assessment triage) is never entitlement-gated.
+     * Forced true on load; see
      * SolverSafety.isSafetyVisible / isProtocolLocked.
      */
     val safetyPaywallExempt: Boolean = true,

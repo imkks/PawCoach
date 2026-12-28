@@ -68,10 +68,12 @@ import com.krish.pawcoach.data.PlanV2
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.CelebrationBurst
+import com.krish.pawcoach.ui.art.DogAvatar
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
+import com.krish.pawcoach.ui.components.BreedPackImage
 import com.krish.pawcoach.ui.components.ChipPill
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.PawProgressBar
@@ -303,6 +305,11 @@ fun OnboardingScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     } else {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(breedNames, key = { it }) { breedName ->
+                                // Breed photo slot (avatar until the
+                                // breed pack publishes); Mixed/Other
+                                // have no breed id and stay text-only.
+                                val breedId = ui.content.breeds
+                                    .firstOrNull { it.name == breedName }?.id
                                 ChipPill(
                                     text = breedName,
                                     selected = breed == breedName && customBreed.isBlank(),
@@ -310,6 +317,23 @@ fun OnboardingScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         breed = breedName
                                         if (breedName != "Other") customBreed = ""
+                                    },
+                                    leading = if (breedId == null) null else {
+                                        {
+                                            BreedPackImage(
+                                                breedId = breedId,
+                                                breedName = breedName,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(28.dp)
+                                                    .clip(RoundedCornerShape(8.dp)),
+                                                fallback = {
+                                                    DogAvatar(
+                                                        name = breedName,
+                                                        size = 28.dp
+                                                    )
+                                                }
+                                            )
+                                        }
                                     }
                                 )
                             }

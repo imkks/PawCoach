@@ -43,7 +43,8 @@ data class PackManifestEntry(
     val estSizeMb: Double? = null,
     /** "bundled" for the core pack, "cdn-one-time" for the other 69. */
     val delivery: String = "cdn-one-time",
-    val freeOrPremium: String = "premium",
+    // Unlock-all (Krish): every pack is free; see FeatureFlags.PAYWALL_ENABLED.
+    val freeOrPremium: String = "free",
     val priority: String = "",
     val status: String = "",
     val version: String = PackConfig.PLACEHOLDER_PACK_VERSION,
@@ -141,7 +142,7 @@ class PackRegistry(val entries: List<PackManifestEntry>) {
                     mediaTypes = str("mediaTypes"),
                     estSizeMb = (m["estSizeMb"] as? Number)?.toDouble(),
                     delivery = str("delivery").ifBlank { "cdn-one-time" },
-                    freeOrPremium = str("freeOrPremium").ifBlank { "premium" },
+                    freeOrPremium = str("freeOrPremium").ifBlank { "free" },
                     priority = str("priority"), status = str("status"),
                     version = str("version")
                         .ifBlank { PackConfig.PLACEHOLDER_PACK_VERSION },
@@ -154,58 +155,58 @@ class PackRegistry(val entries: List<PackManifestEntry>) {
 
 private const val BUILT_IN_TABLE = """
 core|Core content (bundled)|catalogue_text_illustration|bundled|free|P0
-prog-video.programme-01|Programme 01 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-02|Programme 02 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-03|Programme 03 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-04|Programme 04 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-05|Programme 05 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-06|Programme 06 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-07|Programme 07 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-08|Programme 08 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-09|Programme 09 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-10|Programme 10 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-11|Programme 11 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-12|Programme 12 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-13|Programme 13 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-14|Programme 14 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-15|Programme 15 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-16|Programme 16 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-17|Programme 17 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-18|Programme 18 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-19|Programme 19 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-20|Programme 20 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-21|Programme 21 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-22|Programme 22 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-23|Programme 23 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-24|Programme 24 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-25|Programme 25 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-26|Programme 26 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-27|Programme 27 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-28|Programme 28 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-29|Programme 29 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-30|Programme 30 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-31|Programme 31 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-32|Programme 32 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-33|Programme 33 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-34|Programme 34 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-35|Programme 35 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-36|Programme 36 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-37|Programme 37 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-38|Programme 38 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-39|Programme 39 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-40|Programme 40 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-41|Programme 41 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-42|Programme 42 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-43|Programme 43 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-44|Programme 44 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-45|Programme 45 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-46|Programme 46 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-47|Programme 47 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-prog-video.programme-48|Programme 48 videos (slug TBD)|programme_video|cdn-one-time|premium (free if designated free programme)|P0/P1
-cmd-video.beginner|Command videos beginner|command_video|cdn-one-time|premium|P1
-cmd-video.intermediate|Command videos intermediate|command_video|cdn-one-time|premium|P1
-cmd-video.advanced|Command videos advanced|command_video|cdn-one-time|premium|P1
-solver-media.all|Problem solver media|solver_media|cdn-one-time|TBD|P0
+prog-video.programme-01|Programme 01 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-02|Programme 02 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-03|Programme 03 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-04|Programme 04 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-05|Programme 05 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-06|Programme 06 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-07|Programme 07 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-08|Programme 08 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-09|Programme 09 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-10|Programme 10 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-11|Programme 11 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-12|Programme 12 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-13|Programme 13 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-14|Programme 14 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-15|Programme 15 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-16|Programme 16 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-17|Programme 17 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-18|Programme 18 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-19|Programme 19 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-20|Programme 20 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-21|Programme 21 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-22|Programme 22 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-23|Programme 23 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-24|Programme 24 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-25|Programme 25 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-26|Programme 26 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-27|Programme 27 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-28|Programme 28 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-29|Programme 29 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-30|Programme 30 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-31|Programme 31 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-32|Programme 32 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-33|Programme 33 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-34|Programme 34 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-35|Programme 35 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-36|Programme 36 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-37|Programme 37 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-38|Programme 38 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-39|Programme 39 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-40|Programme 40 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-41|Programme 41 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-42|Programme 42 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-43|Programme 43 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-44|Programme 44 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-45|Programme 45 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-46|Programme 46 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-47|Programme 47 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+prog-video.programme-48|Programme 48 videos (slug TBD)|programme_video|cdn-one-time|free|P0/P1
+cmd-video.beginner|Command videos beginner|command_video|cdn-one-time|free|P1
+cmd-video.intermediate|Command videos intermediate|command_video|cdn-one-time|free|P1
+cmd-video.advanced|Command videos advanced|command_video|cdn-one-time|free|P1
+solver-media.all|Problem solver media|solver_media|cdn-one-time|free|P0
 breed-media.all|Breed photos|breed_media|cdn-one-time|free|P1
 lang.de|Language pack de|language|cdn-one-time|free|P1/P2
 lang.es|Language pack es|language|cdn-one-time|free|P1/P2
@@ -218,11 +219,11 @@ lang.ro|Language pack ro|language|cdn-one-time|free|P1/P2
 lang.tr|Language pack tr|language|cdn-one-time|free|P1/P2
 lang.zh|Language pack zh|language|cdn-one-time|free|P1/P2
 lang.ru|Language pack ru|language|cdn-one-time|free|P0/P1
-audio.sounds-relaxation|Soothing sounds and relaxation|audio|cdn-one-time|premium|P1
-article-media.theory|Article illustrations|article_media|cdn-one-time|premium|P2
-health-media.all|Health library media|health_media|cdn-one-time|premium|P2
-illus.extended|Extended illustrations|illustration|cdn-one-time|premium|P2
-godog-video.tbd|GoDog lesson videos (placeholder)|lesson_video|cdn-one-time|premium|P1
+audio.sounds-relaxation|Soothing sounds and relaxation|audio|cdn-one-time|free|P1
+article-media.theory|Article illustrations|article_media|cdn-one-time|free|P2
+health-media.all|Health library media|health_media|cdn-one-time|free|P2
+illus.extended|Extended illustrations|illustration|cdn-one-time|free|P2
+godog-video.tbd|GoDog lesson videos (placeholder)|lesson_video|cdn-one-time|free|P1
 """
 
 /** Deterministic dummy items for a pack whose real list is pending. */

@@ -56,26 +56,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.Logic
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.Reminder
 import com.krish.pawcoach.data.WeightEntry
-import com.krish.pawcoach.data.AutoDownloadMode
-import com.krish.pawcoach.platform.AutoDownloads
-import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.platform.cancelReminder
 import com.krish.pawcoach.platform.scheduleReminder
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.ArticlePackImage
 import com.krish.pawcoach.ui.components.ChipPill
+import com.krish.pawcoach.ui.components.HealthTopicPackImage
 import com.krish.pawcoach.ui.components.EmptyState
-import com.krish.pawcoach.ui.components.LockBadge
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.SecondaryButton
@@ -188,7 +182,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 if (open.isEmpty() && done.isEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "—",
+                        text = "No reminders yet. Tap Add to set one.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -273,7 +267,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 if (dogWeights.isEmpty()) {
                     Text(
-                        text = "—",
+                        text = "No weight logged yet. Tap Add to log the first.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -346,7 +340,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 if (dogDiary.isEmpty()) {
                     Text(
-                        text = "—",
+                        text = "No diary entries yet. Tap Add to write the first.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -456,24 +450,8 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
 
         // ---- care reading --------------------------------------------------------------
         item {
-            // Illustrations auto-download; no button, one quiet line.
-            val healthPackId = "health-media.all"
-            val autoWorks by remember(context) {
-                WorkManager.getInstance(context.applicationContext)
-                    .getWorkInfosForUniqueWorkFlow(AutoDownloads.UNIQUE_WORK_NAME)
-            }.collectAsStateWithLifecycle(initialValue = emptyList())
-            val healthFinished = autoWorks.count { it.state.isFinished }
-            var healthPackInstalled by remember { mutableStateOf(false) }
-            androidx.compose.runtime.LaunchedEffect(healthFinished) {
-                healthPackInstalled = withContext(Dispatchers.IO) { PackManager.isInstalled(context, healthPackId) }
-            }
-            val healthDownloading = autoWorks.any {
-                it.state == WorkInfo.State.RUNNING &&
-                    it.progress.getString(PackManager.KEY_PACK_ID) == healthPackId
-            }
-            val downloadMode = remember(healthFinished) { AutoDownloads.mode(context) }
-            val downloadsPaused = remember(healthFinished) { AutoDownloads.isPaused(context) }
-
+            // Illustrations auto-download and just arrive (P2-6): no
+            // status line here; Settings owns download status.
             var healthTopic by remember { mutableStateOf("All") }
             // Reading list: certificate templates are never articles to read.
             // Health guides stay prominent (first); other care reading follows.
@@ -492,22 +470,6 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             var showAllGuides by remember { mutableStateOf(false) }
             Column {
                 SectionTitle(title = "Guides · ${filteredCare.size}")
-                if (!healthPackInstalled) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = when {
-                            healthDownloading -> "Downloading"
-                            downloadMode == AutoDownloadMode.OFF ->
-                                "Off · Settings"
-                            downloadsPaused -> "Paused"
-                            downloadMode == AutoDownloadMode.WIFI_ONLY ->
-                                "On Wi-Fi"
-                            else -> "Downloading"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -516,17 +478,31 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     topicOptions.forEach { label ->
                         val count = if (label == "All") careArticles.size
                         else careArticles.count { it.category.contains(label, ignoreCase = true) }
+                        // Topic icons are published in health-media.all
+                        // (topic_vaccination/ticks/worms.webp) — show
+                        // them in the chip; "All" stays text-only.
+                        val topicIcon = MediaWiring.healthTopicForLabel(label)
                         ChipPill(
                             text = "$label · $count",
                             selected = healthTopic == label,
-                            onClick = { healthTopic = label }
+                            onClick = { healthTopic = label },
+                            leading = if (topicIcon == null) null else {
+                                {
+                                    HealthTopicPackImage(
+                                        topic = topicIcon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                }
+                            }
                         )
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 if (filteredCare.isEmpty()) {
                     Text(
-                        text = "—",
+                        text = "No guides for this topic. Try All above.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -537,11 +513,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    if (article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) {
-                                        nav(Route.Paywall)
-                                    } else {
-                                        nav(Route.ArticleDetail(article.id))
-                                    }
+                                    nav(Route.ArticleDetail(article.id))
                                 }
                                 .padding(vertical = 9.dp)
                         ) {
@@ -549,6 +521,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                 articleId = article.id,
                                 contentDescription = null,
                                 thumb = true,
+                                boostOnMissing = false,
                                 modifier = Modifier.size(56.dp)
                                     .clip(RoundedCornerShape(10.dp))
                             )
@@ -565,7 +538,6 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            LockBadge(premium = article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium))
                             Spacer(Modifier.width(6.dp))
                             PawIcon(
                                 name = PawIconName.ChevronRight,

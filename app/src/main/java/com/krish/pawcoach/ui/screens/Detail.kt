@@ -70,6 +70,7 @@ import com.krish.pawcoach.data.ContentPack
 import com.krish.pawcoach.data.CourseGuide
 import com.krish.pawcoach.data.Exams
 import com.krish.pawcoach.data.Logic
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.Programme
 import com.krish.pawcoach.data.ProtocolDay
 import com.krish.pawcoach.data.SolverGate
@@ -88,7 +89,8 @@ import com.krish.pawcoach.ui.art.PawPrint
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.ArticlePackImage
 import com.krish.pawcoach.ui.components.BreedPackImage
-import com.krish.pawcoach.ui.components.LockBadge
+import com.krish.pawcoach.ui.components.LessonCoverPackImage
+import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
@@ -439,10 +441,10 @@ internal fun FilterTab(text: String, selected: Boolean, onClick: () -> Unit) {
 
 // ---------------------------------------------------------------- Solver
 //
-// Order is locked: title, safety (complete, never paywalled), tonight's
+// Order is fixed: title, safety (complete, always free), tonight's
 // step, quick check, outcome, protocol days as numbered rows. Tonight is
 // the first unchecked protocol day; it is withheld when the assessment
-// routes to safety-first or the protocol is Premium-locked. Both marking
+// routes to safety-first. Both marking
 // and doing are gated behind the red-flag check (SolverSafety.gate,
 // P1-2): before the check is answered — and, professional-first (e.g.
 // biting), until the referral is acknowledged — protocol days are titles
@@ -479,12 +481,9 @@ fun SolverScreen(
     val dogName = dog?.name ?: "your dog"
     val progress = ui.user.activeProgress()
     val checkedDays = progress.solverDays[solver.id] ?: emptySet()
-    // Safety + assessment triage are paywall-exempt; only protocol days may
-    // lock behind Premium (SolverSafety, P0 safety lane).
-    val premiumUnlocked =
-        com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
-    val protocolLocked = SolverSafety.isProtocolLocked(solver, premiumUnlocked)
-    val safetyVisible = SolverSafety.isSafetyVisible(solver, premiumUnlocked)
+    // Unlock-all: protocol days are free. Safety + assessment triage stay
+    // paywall-exempt regardless (SolverSafety, P0 safety lane).
+    val safetyVisible = SolverSafety.isSafetyVisible(solver, premiumUnlocked = true)
     // Persisted answers (DogProgress.solverAnswers), not remember-only:
     // leaving mid-crisis and returning keeps the safety branching.
     val answers: Map<Int, Int> = (progress.solverAnswers[solver.id] ?: emptyList())
@@ -495,7 +494,7 @@ fun SolverScreen(
     val tonight = solver.protocol.firstOrNull { it.day !in checkedDays }
     val gate = SolverSafety.gate(solver, answers)
     val canMarkDone = gate == SolverGate.OPEN
-    val showTonight = !protocolLocked && canMarkDone &&
+    val showTonight = canMarkDone &&
         outcome.route != SolverRoute.SAFETY_FIRST && tonight != null
     // Behaviour gate, not just marking gate (P1-2): task text and the
     // linked-lesson door stay withheld until the check is answered
@@ -539,8 +538,7 @@ fun SolverScreen(
                     // never the grinning poster dog.
                     DogIllustration(
                         modifier = Modifier
-                            .size(104.dp)
-                            .alpha(if (protocolLocked) 0.55f else 1f),
+                            .size(104.dp),
                         seed = artSeedFor(solver.id),
                         context = ArtContext.Solver,
                         title = solver.title
@@ -602,12 +600,10 @@ fun SolverScreen(
                     }
                     val linkedLesson = ui.content.lesson(tonight.lessonId)
                     if (linkedLesson != null) {
-                        Text(
-                            text = linkedLesson.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .clickable(role = Role.Button) {
                                     haptics.performHapticFeedback(
@@ -615,8 +611,31 @@ fun SolverScreen(
                                     )
                                     nav(Route.Session(linkedLesson.id))
                                 }
-                                .padding(vertical = 12.dp)
-                        )
+                                .padding(vertical = 8.dp)
+                        ) {
+                            if (MediaWiring.hasPublishedLessonMedia(
+                                    linkedLesson.programmeId
+                                )
+                            ) {
+                                LessonCoverPackImage(
+                                    lessonId = linkedLesson.id,
+                                    programmeId = linkedLesson.programmeId,
+                                    contentDescription = null,
+                                    title = linkedLesson.title,
+                                    boostOnMissing = false,
+                                    modifier = Modifier.size(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                Spacer(Modifier.width(12.dp))
+                            }
+                            Text(
+                                text = linkedLesson.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -626,7 +645,7 @@ fun SolverScreen(
         // withheld; the check below is the only next step. (A
         // professional-first red flag needs no placeholder here — the
         // safety referral and paused protocol below carry it.)
-        if (!protocolLocked && gate == SolverGate.ANSWER_CHECK_FIRST &&
+        if (gate == SolverGate.ANSWER_CHECK_FIRST &&
             tonight != null
         ) {
             item(key = "tonight-gated") {
@@ -722,121 +741,102 @@ text = "Start Day 1.",
             }
         }
 
-        if (protocolLocked) {
-            item(key = "protocol-locked") {
-                Column {
-                    NotebookHead(
-                        title = "Protocol",
-                        meta = "Premium"
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Spacer(Modifier.height(16.dp))
-                    PrimaryButton(
-                        text = "Unlock",
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = PawIconName.Lock
-                    ) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        nav(Route.Paywall)
-                    }
-                }
-            }
-        } else {
-            item(key = "protocol-head") {
-                Column {
-                    NotebookHead(
-                        title = "Protocol",
-                        meta = if (solver.protocol.isEmpty()) {
-                            null
-                        } else {
-                            "${checkedDays.size}/${solver.protocol.size}"
-                        }
-                    )
-                    if (!canMarkDone && solver.protocol.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        MetaLine(
-                            if (gate == SolverGate.PROFESSIONAL_FIRST) {
-                                "Paused. Professional help first."
-                            } else {
-                                "Check first."
-                            }
-                        )
-                    }
-                    if (solver.protocol.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        LeadLine(
-                            progress = checkedDays.size.toFloat() /
-                                solver.protocol.size.toFloat()
-                        )
+        item(key = "protocol-head") {
+            Column {
+                NotebookHead(
+                    title = "Protocol",
+                    meta = if (solver.protocol.isEmpty()) {
+                        null
                     } else {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "No days in this pack yet. " +
-                                "Use the safety guidance above, or go back " +
-                                "and pick another problem.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (gate == SolverGate.PROFESSIONAL_FIRST &&
-                        !referralAcknowledged && solver.protocol.isNotEmpty()
-                    ) {
-                        Spacer(Modifier.height(16.dp))
-                        SecondaryButton(
-                            text = "I understand — show the steps",
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            haptics.performHapticFeedback(
-                                HapticFeedbackType.TextHandleMove
-                            )
-                            referralAcknowledged = true
-                        }
-                    }
-                }
-            }
-            items(solver.protocol, key = { "protocol-${it.day}" }) { protocolDay ->
-                val linkedLesson = if (protocolDetailsVisible) {
-                    ui.content.lesson(protocolDay.lessonId)
-                } else {
-                    null
-                }
-                ProtocolDayRow(
-                    detailsVisible = protocolDetailsVisible,
-                    protocolDay = protocolDay,
-                    dogName = dogName,
-                    checked = protocolDay.day in checkedDays,
-                    isTonight = showTonight && tonight?.day == protocolDay.day,
-                    // Undo is never gated; checking on is (SolverSafety).
-                    toggleEnabled = SolverSafety.canToggleDay(
-                        solver, answers,
-                        currentlyChecked = protocolDay.day in checkedDays
-                    ),
-                    gate = gate,
-                    linkedLessonTitle = linkedLesson?.title,
-                    onToggle = {
-                        if (SolverSafety.canToggleDay(
-                                solver, answers,
-                                currentlyChecked = protocolDay.day in checkedDays
-                            )
-                        ) {
-                            haptics.performHapticFeedback(
-                                if (protocolDay.day in checkedDays) {
-                                    HapticFeedbackType.TextHandleMove
-                                } else {
-                                    HapticFeedbackType.LongPress
-                                }
-                            )
-                            vm.toggleSolverDay(solver.id, protocolDay.day)
-                        }
-                    },
-                    onOpenLesson = linkedLesson?.let { lesson ->
-                        {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            nav(Route.Session(lesson.id))
-                        }
+                        "${checkedDays.size}/${solver.protocol.size}"
                     }
                 )
+                if (!canMarkDone && solver.protocol.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    MetaLine(
+                        if (gate == SolverGate.PROFESSIONAL_FIRST) {
+                            "Paused. Professional help first."
+                        } else {
+                            "Check first."
+                        }
+                    )
+                }
+                if (solver.protocol.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    LeadLine(
+                        progress = checkedDays.size.toFloat() /
+                            solver.protocol.size.toFloat()
+                    )
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "No days in this pack yet. " +
+                            "Use the safety guidance above, or go back " +
+                            "and pick another problem.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (gate == SolverGate.PROFESSIONAL_FIRST &&
+                    !referralAcknowledged && solver.protocol.isNotEmpty()
+                ) {
+                    Spacer(Modifier.height(16.dp))
+                    SecondaryButton(
+                        text = "I understand — show the steps",
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        haptics.performHapticFeedback(
+                            HapticFeedbackType.TextHandleMove
+                        )
+                        referralAcknowledged = true
+                    }
+                }
             }
+        }
+        items(solver.protocol, key = { "protocol-${it.day}" }) { protocolDay ->
+            val linkedLesson = if (protocolDetailsVisible) {
+                ui.content.lesson(protocolDay.lessonId)
+            } else {
+                null
+            }
+            ProtocolDayRow(
+                detailsVisible = protocolDetailsVisible,
+                protocolDay = protocolDay,
+                dogName = dogName,
+                checked = protocolDay.day in checkedDays,
+                isTonight = showTonight && tonight?.day == protocolDay.day,
+                // Undo is never gated; checking on is (SolverSafety).
+                toggleEnabled = SolverSafety.canToggleDay(
+                    solver, answers,
+                    currentlyChecked = protocolDay.day in checkedDays
+                ),
+                gate = gate,
+                linkedLessonTitle = linkedLesson?.title,
+                linkedLessonId = linkedLesson?.id,
+                linkedProgrammeId = linkedLesson?.programmeId,
+                onToggle = {
+                    if (SolverSafety.canToggleDay(
+                            solver, answers,
+                            currentlyChecked = protocolDay.day in checkedDays
+                        )
+                    ) {
+                        haptics.performHapticFeedback(
+                            if (protocolDay.day in checkedDays) {
+                                HapticFeedbackType.TextHandleMove
+                            } else {
+                                HapticFeedbackType.LongPress
+                            }
+                        )
+                        vm.toggleSolverDay(solver.id, protocolDay.day)
+                    }
+                },
+                onOpenLesson = linkedLesson?.let { lesson ->
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        nav(Route.Session(lesson.id))
+                    }
+                }
+            )
         }
     }
 }
@@ -859,6 +859,8 @@ private fun ProtocolDayRow(
     toggleEnabled: Boolean,
     gate: SolverGate,
     linkedLessonTitle: String?,
+    linkedLessonId: String? = null,
+    linkedProgrammeId: String? = null,
     onToggle: () -> Unit,
     onOpenLesson: (() -> Unit)?
 ) {
@@ -981,16 +983,41 @@ private fun ProtocolDayRow(
                         ChunkedBody(task)
                         if (linkedLessonTitle != null && onOpenLesson != null) {
                             Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = linkedLessonTitle,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .clickable(role = Role.Button, onClick = onOpenLesson)
-                                    .padding(vertical = 12.dp)
-                            )
+                                    .clickable(
+                                        role = Role.Button, onClick = onOpenLesson
+                                    )
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                if (linkedLessonId != null &&
+                                    linkedProgrammeId != null &&
+                                    MediaWiring.hasPublishedLessonMedia(
+                                        linkedProgrammeId
+                                    )
+                                ) {
+                                    LessonCoverPackImage(
+                                        lessonId = linkedLessonId,
+                                        programmeId = linkedProgrammeId,
+                                        contentDescription = null,
+                                        title = linkedLessonTitle,
+                                        boostOnMissing = false,
+                                        modifier = Modifier.size(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                }
+                                Text(
+                                    text = linkedLessonTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
@@ -1030,7 +1057,6 @@ fun ArticleScreen(
     val dog = ui.user.activeDog()
     val dogName = dog?.name ?: "your dog"
     val progress = ui.user.activeProgress()
-    val locked = article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
     val isFavourite = article.id in progress.favourites
     // Certificate templates are not reading material — never recommend them.
     val related = ui.content.readingArticles()
@@ -1071,7 +1097,6 @@ fun ArticleScreen(
                     title = article.title,
                     modifier = Modifier.fillMaxWidth().height(200.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .alpha(if (locked) 0.55f else 1f)
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
@@ -1089,10 +1114,6 @@ fun ArticleScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (article.premium) {
-                    Spacer(Modifier.height(8.dp))
-                    LockBadge(article.premium)
-                }
             }
         }
 
@@ -1102,8 +1123,7 @@ fun ArticleScreen(
                     ExpandableNote(title = "Short version") {
                     Spacer(Modifier.height(12.dp))
                     val rest = article.takeaways.drop(1)
-                    val visible = if (locked) emptyList() else rest
-                    visible.forEach { takeaway ->
+                    rest.forEach { takeaway ->
                         Row(verticalAlignment = Alignment.Top) {
                             PawIcon(
                                 PawIconName.Check,
@@ -1119,61 +1139,20 @@ fun ArticleScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                     }
-                    if (locked) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            PawIcon(
-                                PawIconName.Lock,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = "+${rest.size} · Premium",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
                     }
                 }
             }
         }
 
-        if (locked) {
-            item(key = "locked") {
-                Column {
-                    article.body.firstOrNull()?.let { firstParagraph ->
-                        Text(
-                            text = firstParagraph.replace("Milo", dogName),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.alpha(0.65f)
-                        )
-                        Spacer(Modifier.height(16.dp))
-                    }
-                    PrimaryButton(
-                        text = "Unlock",
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = PawIconName.Lock
-                    ) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        nav(Route.Paywall)
-                    }
-                }
-            }
-        } else {
-            item(key = "body") {
-                // Source paragraphs in order, chunked; past three chunks
-                // the rest is one tap deeper, never deleted.
-                ChunkedBody(
-                    text = article.body.joinToString("\n\n") {
-                        it.replace("Milo", dogName)
-                    },
-                    maxVisibleChunks = 1
-                )
-            }
+        item(key = "body") {
+            // Source paragraphs in order, chunked; past three chunks
+            // the rest is one tap deeper, never deleted.
+            ChunkedBody(
+                text = article.body.joinToString("\n\n") {
+                    it.replace("Milo", dogName)
+                },
+                maxVisibleChunks = 1
+            )
         }
 
         if (related.isNotEmpty()) {
@@ -1181,8 +1160,6 @@ fun ArticleScreen(
                 NotebookHead(title = "Read next")
             }
             items(related, key = { "related-${it.id}" }) { relatedArticle ->
-                val relatedLocked = relatedArticle.premium &&
-                    !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
                 Column(modifier = Modifier.animateItem()) {
                     Row(
                         modifier = Modifier
@@ -1190,15 +1167,26 @@ fun ArticleScreen(
                             .heightIn(min = 56.dp)
                             .clickable(role = Role.Button) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (relatedLocked) {
-                                    nav(Route.Paywall)
-                                } else {
-                                    nav(Route.ArticleDetail(relatedArticle.id))
-                                }
+                                nav(Route.ArticleDetail(relatedArticle.id))
                             }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (MediaWiring.hasPublishedArticleMedia(
+                                relatedArticle.id
+                            )
+                        ) {
+                            ArticlePackImage(
+                                articleId = relatedArticle.id,
+                                contentDescription = null,
+                                thumb = true,
+                                title = relatedArticle.title,
+                                boostOnMissing = false,
+                                modifier = Modifier.size(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                            Spacer(Modifier.width(12.dp))
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = relatedArticle.title,
@@ -1212,7 +1200,6 @@ fun ArticleScreen(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        LockBadge(relatedArticle.premium)
                         PawIcon(
                             PawIconName.ChevronRight,
                             modifier = Modifier.size(20.dp),
@@ -1255,8 +1242,6 @@ fun BreedScreen(
     val progress = ui.user.activeProgress()
     val isFavourite = breed.id in progress.favourites
     val programme = ui.content.programme(breed.programmeId)
-    val programmeLocked = programme?.premium == true &&
-        !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
 
     LazyColumn(
         state = androidx.compose.foundation.lazy.rememberLazyListState(),
@@ -1374,13 +1359,15 @@ fun BreedScreen(
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        DogIllustration(
+                        ProgrammeCoverPackImage(
+                            programmeId = programme.id,
+                            lessonIds = programme.lessonIds,
+                            contentDescription = null,
+                            title = programme.title + " " + programme.category,
+                            boostOnMissing = false,
                             modifier = Modifier
                                 .size(64.dp)
-                                .alpha(if (programmeLocked) 0.55f else 1f),
-                            seed = artSeedFor(programme.id),
-                            context = ArtContext.Course,
-                            title = programme.title + " " + programme.category
+                                .clip(RoundedCornerShape(12.dp))
                         )
                         Spacer(Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -1398,7 +1385,6 @@ fun BreedScreen(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        LockBadge(programme.premium)
                         PawIcon(
                             PawIconName.ChevronRight,
                             modifier = Modifier.size(20.dp),
@@ -1407,16 +1393,12 @@ fun BreedScreen(
                     }
                     Spacer(Modifier.height(16.dp))
                     PrimaryButton(
-                        text = if (programmeLocked) "Unlock" else "Start",
+                        text = "Start",
                         modifier = Modifier.fillMaxWidth(),
-                        icon = if (programmeLocked) PawIconName.Lock else PawIconName.Play
+                        icon = PawIconName.Play
                     ) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (programmeLocked) {
-                            nav(Route.Paywall)
-                        } else {
-                            nav(Route.ProgrammeDetail(programme.id))
-                        }
+                        nav(Route.ProgrammeDetail(programme.id))
                     }
                 }
             }

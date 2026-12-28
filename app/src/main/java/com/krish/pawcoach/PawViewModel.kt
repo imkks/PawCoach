@@ -295,7 +295,6 @@ class PawViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setPremium(v: Boolean) = mutate { it.copy(premium = v) }
     fun setDarkMode(v: Int) = mutate { it.copy(darkMode = v) }
     fun setNotifications(v: Boolean) = mutate { it.copy(notifications = v) }
     fun setLanguage(v: String) = mutate { it.copy(language = v) }

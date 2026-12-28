@@ -59,6 +59,7 @@ import com.krish.pawcoach.data.Article
 import com.krish.pawcoach.data.Breed
 import com.krish.pawcoach.data.CommandItem
 import com.krish.pawcoach.data.CourseGuide
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.Exams
 import com.krish.pawcoach.data.CurriculumPath
 import com.krish.pawcoach.data.PlaceholderLessons
@@ -66,13 +67,14 @@ import com.krish.pawcoach.data.Programme
 import com.krish.pawcoach.data.Solver
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.DogAvatar
-import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogIllustration
-import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.EmptyState
+import com.krish.pawcoach.ui.components.ArticlePackImage
+import com.krish.pawcoach.ui.components.BreedPackImage
 import com.krish.pawcoach.ui.components.LessonCoverPackImage
+import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
@@ -1323,6 +1325,22 @@ private fun PathCourseRow(
             )
         }
         Spacer(Modifier.width(PawSpacing.sm))
+        // First-lesson cover (9 GoDog courses; animated dog until the
+        // course pack lands). No boost: three visible rows must not
+        // jump the queue ahead of health + the current course.
+        ProgrammeCoverPackImage(
+            programmeId = programme.id,
+            lessonIds = programme.lessonIds,
+            contentDescription = null,
+            title = entry.ownerTitle,
+            boostOnMissing = false,
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .padding(vertical = PawSpacing.sm)
+                .size(56.dp)
+                .clip(RoundedCornerShape(12.dp))
+        )
+        Spacer(Modifier.width(PawSpacing.md))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -1409,6 +1427,23 @@ private fun ProgrammeRow(
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(vertical = PawSpacing.sm)
         ) {
+            // Cover only where one is published (GoDog first lesson);
+            // Woofz rows stay quiet text, no fake image slot.
+            if (MediaWiring.programmeCoverLessonId(
+                    programme.id, programme.lessonIds
+                ) != null
+            ) {
+                ProgrammeCoverPackImage(
+                    programmeId = programme.id,
+                    lessonIds = programme.lessonIds,
+                    contentDescription = null,
+                    title = rowTitle,
+                    boostOnMissing = false,
+                    modifier = Modifier.size(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+                Spacer(Modifier.width(PawSpacing.md))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     rowTitle,
@@ -1626,6 +1661,18 @@ private fun ArticleRow(
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(vertical = PawSpacing.sm)
         ) {
+            if (MediaWiring.hasPublishedArticleMedia(article.id)) {
+                ArticlePackImage(
+                    articleId = article.id,
+                    contentDescription = null,
+                    thumb = true,
+                    title = article.title,
+                    boostOnMissing = false,
+                    modifier = Modifier.size(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+                Spacer(Modifier.width(PawSpacing.md))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     article.title,
@@ -1659,7 +1706,6 @@ fun ProgrammeDetailScreen(
     val ui by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    var lockedMessage by remember { mutableStateOf<String?>(null) }
 
     if (!ui.loaded) {
         LoadingState()
@@ -1699,7 +1745,6 @@ fun ProgrammeDetailScreen(
     val currentIndex =
         PlaceholderLessons.currentLessonIndex(lessons, progress.completedLessons)
     val guide = CourseGuide.programme(programme.id)
-    val programmeLocked = programme.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
     // P0-5: only programmes Woofz linked an exam / certificate to get
     // either. No unconditional trainer-exam gate for every programme.
     val programmeExam = remember(programme.id, ui.content) {
@@ -1780,13 +1825,18 @@ fun ProgrammeDetailScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(Modifier.width(PawSpacing.md))
-                                DogIllustration(
+                                // GoDog: first-lesson cover from its
+                                // course pack (boosts — owner is here).
+                                // Woofz: animated course dog, as before.
+                                ProgrammeCoverPackImage(
+                                    programmeId = programme.id,
+                                    lessonIds = programme.lessonIds,
+                                    contentDescription = null,
+                                    title = programme.title + " " +
+                                        programme.category,
                                     modifier = Modifier
                                         .size(88.dp)
-                                        .alpha(if (programmeLocked) 0.55f else 1f),
-                                    seed = artSeedFor(programme.id),
-                                    context = ArtContext.Course,
-                                    title = programme.title + " " + programme.category
+                                        .clip(RoundedCornerShape(16.dp))
                                 )
                             }
                             Spacer(Modifier.height(PawSpacing.md))
@@ -1814,22 +1864,6 @@ fun ProgrammeDetailScreen(
                                     color = OnBerrySoft,
                                     maxLines = 1
                                 )
-                                if (programmeLocked) {
-                                    Spacer(Modifier.width(PawSpacing.md))
-                                    PawIcon(
-                                        PawIconName.Lock,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = OnBerrySoft
-                                    )
-                                    Spacer(Modifier.width(PawSpacing.xs))
-                                    Text(
-                                        "Premium",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = OnBerrySoft,
-                                        maxLines = 1
-                                    )
-                                }
                             }
                         }
                     }
@@ -1898,10 +1932,8 @@ fun ProgrammeDetailScreen(
                     val isPlaceholder = PlaceholderLessons.isPlaceholder(lesson)
                     val done = !isPlaceholder && lesson.id in progress.completedLessons
                     val isCurrent = index == currentIndex
-                    val lessonLocked = !isPlaceholder && lesson.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)
-                    val sequenceLocked = PlaceholderLessons.isSequenceLocked(
-                        lessons, index, progress.completedLessons
-                    )
+                    // Unlock-all: no premium or sequence-locked days —
+                    // every lesson opens in any order.
                     LessonLeadRow(
                         title = plainLessonTitle(lesson.id, lesson.title),
                         note = CourseGuide.lesson(lesson.id)?.note
@@ -1918,20 +1950,13 @@ fun ProgrammeDetailScreen(
                         programmeId = programme.id,
                         done = done,
                         current = isCurrent && !done,
-                        locked = programmeLocked || lessonLocked || sequenceLocked,
                         placeholder = isPlaceholder,
                         isFirst = index == 0,
                         isLast = index == lessons.lastIndex,
                         modifier = Modifier.animateItem(),
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            when {
-                                isPlaceholder -> nav(Route.Session(lesson.id))
-                                programmeLocked || lessonLocked -> nav(Route.Paywall)
-                                sequenceLocked -> lockedMessage =
-                                    "Finish \"${plainLessonTitle(lessons[currentIndex].id, lessons[currentIndex].title)}\" first."
-                                else -> nav(Route.Session(lesson.id))
-                            }
+                            nav(Route.Session(lesson.id))
                         }
                     )
                 }
@@ -2034,7 +2059,6 @@ fun ProgrammeDetailScreen(
                 val currentLesson = lessons.getOrNull(currentIndex)
                 PrimaryButton(
                     text = when {
-                        programmeLocked -> "Unlock programme"
                         lessons.isEmpty() -> "Back"
                         currentLesson == null && realLessons.isEmpty() -> "Back"
                         // ADDED (PawCoach): next-course hand-off is primary.
@@ -2046,7 +2070,6 @@ fun ProgrammeDetailScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     icon = when {
-                        programmeLocked -> PawIconName.Lock
                         currentLesson == null && nextCourse != null -> PawIconName.Play
                         currentLesson == null && realLessons.isNotEmpty() -> PawIconName.Train
                         else -> PawIconName.Play
@@ -2054,12 +2077,10 @@ fun ProgrammeDetailScreen(
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     when {
-                        programmeLocked -> nav(Route.Paywall)
                         lessons.isEmpty() -> back()
                         currentLesson == null && nextCourse != null ->
                             nav(Route.ProgrammeDetail(nextCourse.id))
                         currentLesson == null -> back()
-                        currentLesson.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium) -> nav(Route.Paywall)
                         else -> nav(Route.Session(currentLesson.id))
                     }
                 }
@@ -2067,24 +2088,11 @@ fun ProgrammeDetailScreen(
         }
     }
 
-    lockedMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = { lockedMessage = null },
-            title = { Text("Locked") },
-            text = { Text(message, style = MaterialTheme.typography.bodyLarge) },
-            confirmButton = {
-                TextButton(
-                    onClick = { lockedMessage = null },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Close") }
-            }
-        )
-    }
 }
 
 
 /**
- * One lesson on the lead line: rail node (done / next / locked / day),
+ * One lesson on the lead line: rail node (done / next / day),
  * cover thumb, title, one-line note, meta. Notebook row, not a card —
  * the rail runs unbroken down the programme. Whole row is the target.
  */
@@ -2098,7 +2106,6 @@ private fun LessonLeadRow(
     programmeId: String,
     done: Boolean,
     current: Boolean,
-    locked: Boolean,
     placeholder: Boolean,
     isFirst: Boolean,
     isLast: Boolean,
@@ -2108,7 +2115,6 @@ private fun LessonLeadRow(
     val state = when {
         done -> "Done"
         placeholder -> "Not ready"
-        locked -> "Locked"
         current -> "Next"
         else -> "Day $day"
     }
@@ -2154,12 +2160,6 @@ private fun LessonLeadRow(
                         modifier = Modifier.size(16.dp),
                         tint = OnBerry
                     )
-                    locked -> PawIcon(
-                        PawIconName.Lock,
-                        modifier = Modifier.size(16.dp),
-                        tint = if (current) OnBerry
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     else -> Text(
                         text = "$day",
                         style = MaterialTheme.typography.bodySmall,
@@ -2190,10 +2190,11 @@ private fun LessonLeadRow(
                 programmeId = programmeId,
                 contentDescription = null,
                 title = title,
+                boostOnMissing = false,
                 modifier = Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .alpha(if (locked || placeholder) 0.55f else 1f)
+                    .alpha(if (placeholder) 0.55f else 1f)
             )
         }
         Spacer(Modifier.width(PawSpacing.md))
@@ -2249,7 +2250,15 @@ private fun BreedCard(
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            DogAvatar(name = breed.name, size = 44.dp)
+            // Lights up when breed-media.all publishes; avatar until then.
+            BreedPackImage(
+                breedId = breed.id,
+                breedName = breed.name,
+                contentDescription = null,
+                modifier = Modifier.size(44.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+                fallback = { DogAvatar(name = breed.name, size = 44.dp) }
+            )
             Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))

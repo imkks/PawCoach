@@ -515,8 +515,8 @@ object Logic {
     /**
      * Demo dog Milo: 5-month Golden Retriever on Puppy Foundations, 4-day streak,
      * 2 lessons done (next: the third foundations lesson), pulling solver under way,
-     * seed reminders, diary/weight/wellness/walk history. Free tier (premium = false)
-     * so locks and the paywall are visible in demo. Points are the honest sum of the
+     * seed reminders, diary/weight/wellness/walk history. Unlock-all:
+     * everything free in demo too. Points are the honest sum of the
      * seeded activity: lessons 20+25, solver days 2x5, walks via [walkPoints].
      */
     fun demoState(content: ContentPack, today: Long): UserState {

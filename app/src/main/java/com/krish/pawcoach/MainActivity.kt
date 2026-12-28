@@ -68,7 +68,6 @@ import com.krish.pawcoach.ui.screens.CareScreen
 import com.krish.pawcoach.ui.screens.DogScreen
 import com.krish.pawcoach.ui.screens.ExamScreen
 import com.krish.pawcoach.ui.screens.OnboardingScreen
-import com.krish.pawcoach.ui.screens.PaywallScreen
 import com.krish.pawcoach.ui.screens.PlanSummaryScreen
 import com.krish.pawcoach.ui.screens.ProgrammeDetailScreen
 import com.krish.pawcoach.ui.screens.SessionScreen
@@ -211,7 +210,6 @@ private fun RouteContent(
         is Route.ArticleDetail -> ArticleScreen(vm, route.id, nav, back)
         is Route.BreedDetail -> BreedScreen(vm, route.id, nav, back)
         is Route.Exam -> ExamScreen(vm, nav, back, programmeId = route.programmeId, examId = route.examId)
-        Route.Paywall -> PaywallScreen(vm, nav, back)
         Route.Settings -> SettingsScreen(vm, nav, back)
         Route.Walk -> WalkScreen(vm, nav, back)
         Route.PackManager -> com.krish.pawcoach.ui.screens.PackManagerRoute(vm, back)

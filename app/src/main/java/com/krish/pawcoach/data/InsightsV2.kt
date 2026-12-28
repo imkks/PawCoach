@@ -113,7 +113,7 @@ data class PuppyWeek(
     val training: String,
     /** Placeholder — confirm schedule with a vet before relying on it. */
     val health: String,
-    /** Weeks 8–12 free per the v2 plan; the rest premium. */
+    /** Unlock-all: every week free. */
     val free: Boolean
 )
 
@@ -532,7 +532,7 @@ object InsightsV2 {
             socialisation = socialisationBank[(w - 8) % socialisationBank.size],
             training = trainingBank[(w + 2) % trainingBank.size],
             health = health,
-            free = w <= 12
+            free = true
         )
     }
 

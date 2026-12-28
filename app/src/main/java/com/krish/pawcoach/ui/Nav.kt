@@ -14,7 +14,6 @@ sealed interface Route {
     // Short exams (P0-5): no args = quiz catalogue; programmeId = that
     // programme's linked Woofz mini quiz; examId = one source exam.
     data class Exam(val programmeId: String? = null, val examId: String? = null) : Route
-    data object Paywall : Route
     data object Settings : Route
     data object Walk : Route
     // v2 feature-complete routes (placeholder content where packs pending)
@@ -159,7 +158,6 @@ object NavStack {
             is Route.ArticleDetail -> "article|${route.id}"
             is Route.BreedDetail -> "breed|${route.id}"
             is Route.Exam -> "exam|${route.programmeId ?: ""}|${route.examId ?: ""}"
-            Route.Paywall -> "paywall"
             Route.Settings -> "settings"
             Route.Walk -> "walk"
             Route.PackManager -> "packs"
@@ -195,7 +193,7 @@ object NavStack {
                 programmeId = arg.takeIf { it.isNotBlank() },
                 examId = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
             )
-            "paywall" -> Route.Paywall
+            // Legacy saved "paywall" entries drop out (unlock-all).
             "settings" -> Route.Settings
             "walk" -> Route.Walk
             "packs" -> Route.PackManager

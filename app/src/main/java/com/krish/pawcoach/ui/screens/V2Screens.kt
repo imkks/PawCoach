@@ -65,12 +65,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
+import com.krish.pawcoach.ui.components.ArticlePackImage
 import com.krish.pawcoach.ui.components.EmptyState
-import com.krish.pawcoach.ui.components.LockBadge
+import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ProgressRing
 import com.krish.pawcoach.ui.components.ScreenHeader
@@ -123,7 +125,11 @@ data class SearchItemUi(
     val meta: String = "",
     val premium: Boolean = false,
     /** PawCoach-added honesty label (e.g. "Not ready yet"); "" if none. */
-    val note: String = ""
+    val note: String = "",
+    /** Owning programme for lesson rows (cover pack lookup). */
+    val programmeId: String = "",
+    /** First lesson id for programme rows (cover reuse). */
+    val coverLessonId: String = ""
 )
 
 data class CollectionUi(
@@ -138,7 +144,9 @@ data class FavouriteUi(
     val id: String,
     val kind: String,
     val title: String,
-    val subtitle: String
+    val subtitle: String,
+    val programmeId: String = "",
+    val coverLessonId: String = ""
 )
 
 data class DiaryEntryUi(
@@ -184,10 +192,10 @@ fun v2PlaceholderPacks(): List<PackUi> = listOf(
     PackUi("core.en", "Core catalogue", "English", 58, PackState.Bundled, version = "2.0"),
     PackUi("video.puppy-foundations", "Puppy Foundations video", "12 videos", 142, PackState.Installed, version = "1.3"),
     PackUi("video.recall-mastery", "Recall Mastery video", "9 videos", 118, PackState.UpdateAvailable, version = "1.1"),
-    PackUi("video.loose-lead", "Loose-Lead Walking video", "8 videos", 96, PackState.NotDownloaded, premium = true),
+    PackUi("video.loose-lead", "Loose-Lead Walking video", "8 videos", 96, PackState.NotDownloaded),
     PackUi("breeds.media", "Breed guide photos", "786 breeds", 210, PackState.NotDownloaded),
     PackUi("lang.ru", "Russian language pack", "Russian", 34, PackState.Error, error = "Interrupted. Retry."),
-    PackUi("audio.trainer-tips", "Trainer-tips audio", "24 lessons", 47, PackState.NotDownloaded, premium = true)
+    PackUi("audio.trainer-tips", "Trainer-tips audio", "24 lessons", 47, PackState.NotDownloaded)
 )
 
 fun v2PlaceholderSearchItems(): List<SearchItemUi> = listOf(
@@ -245,9 +253,9 @@ fun v2PlaceholderMoments(): List<MomentUi> = listOf(
 fun v2PlaceholderTracks(): List<AudioTrackUi> = listOf(
     AudioTrackUi("t1", "The 3-second rule", "Timing", 214),
     AudioTrackUi("t2", "Reading body language", "Stress signals", 326),
-    AudioTrackUi("t3", "Loose-lead reset", "Pulling", 268, premium = true),
-    AudioTrackUi("t4", "Puppy biting, explained", "Calm fix", 301, premium = true),
-    AudioTrackUi("t5", "Building a recall that holds", "Recall", 389, premium = true)
+    AudioTrackUi("t3", "Loose-lead reset", "Pulling", 268),
+    AudioTrackUi("t4", "Puppy biting, explained", "Calm fix", 301),
+    AudioTrackUi("t5", "Building a recall that holds", "Recall", 389)
 )
 
 fun v2PlaceholderWellness(): List<TrendPointUi> = listOf(
@@ -577,7 +585,6 @@ private fun PackRow(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(8.dp))
-                    LockBadge(pack.premium)
                 }
                 Text(
                     text = pack.subtitle,
@@ -820,6 +827,8 @@ fun CatalogueSearchScreen(
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        SearchThumb(item)
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.title,
@@ -841,7 +850,6 @@ fun CatalogueSearchScreen(
                             }
                         }
                         Spacer(Modifier.width(8.dp))
-                        LockBadge(item.premium)
                         PawIcon(
                             PawIconName.ChevronRight,
                             modifier = Modifier.size(20.dp),
@@ -851,6 +859,84 @@ fun CatalogueSearchScreen(
                     NotebookRule()
                 }
             }
+        }
+    }
+}
+
+/**
+ * Search row thumbnail: real CDN cover/thumb where one is published
+ * (40 GoDog lessons, 9 GoDog programmes via first lesson, 20 health
+ * articles), a quiet kind icon
+ * otherwise. No boost — a list of results must not thrash the queue;
+ * health + the current course are already fronted.
+ */
+@Composable
+private fun SearchThumb(item: SearchItemUi) = MediaThumb(
+    kind = item.kind, id = item.id, title = item.title,
+    programmeId = item.programmeId, coverLessonId = item.coverLessonId
+)
+
+/** True when [MediaThumb] would show a real/future pack image. */
+private fun hasMediaThumb(
+    kind: String, id: String, programmeId: String, coverLessonId: String
+): Boolean = MediaWiring.searchMedia(
+    kind = kind, id = id,
+    programmeId = programmeId.takeIf { it.isNotBlank() },
+    coverLessonId = coverLessonId.takeIf { it.isNotBlank() }
+) != null
+
+@Composable
+private fun MediaThumb(
+    kind: String,
+    id: String,
+    title: String,
+    programmeId: String = "",
+    coverLessonId: String = ""
+) {
+    val item = SearchItemUi(id, kind, title, "", programmeId = programmeId,
+        coverLessonId = coverLessonId)
+    val media = MediaWiring.searchMedia(
+        kind = kind,
+        id = id,
+        programmeId = programmeId.takeIf { it.isNotBlank() },
+        coverLessonId = coverLessonId.takeIf { it.isNotBlank() }
+    )
+    val slot = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
+    when (media?.kind) {
+        MediaWiring.SearchMediaKind.LESSON_COVER,
+        MediaWiring.SearchMediaKind.PROGRAMME_COVER -> LessonCoverPackImage(
+            lessonId = media.mediaId,
+            programmeId = media.programmeId,
+            contentDescription = null,
+            title = item.title,
+            boostOnMissing = false,
+            modifier = slot
+        )
+        MediaWiring.SearchMediaKind.ARTICLE_THUMB -> ArticlePackImage(
+            articleId = media.mediaId,
+            contentDescription = null,
+            thumb = true,
+            title = item.title,
+            boostOnMissing = false,
+            modifier = slot
+        )
+        null -> Box(
+            modifier = slot.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            PawIcon(
+                name = when (item.kind.lowercase()) {
+                    "programme" -> PawIconName.Train
+                    "lesson" -> PawIconName.Play
+                    "command" -> PawIconName.Target
+                    "article" -> PawIconName.Book
+                    "solver" -> PawIconName.Heart
+                    "breed" -> PawIconName.Dog
+                    else -> PawIconName.Star
+                },
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -978,7 +1064,23 @@ fun CollectionsScreen(
                 onClick = { onOpenFavourite(favourite.kind, favourite.id) }
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(icon = PawIconName.Heart, tintIndex = favourite.kind.hashCode())
+                    if (hasMediaThumb(
+                            favourite.kind, favourite.id,
+                            favourite.programmeId, favourite.coverLessonId
+                        )
+                    ) {
+                        MediaThumb(
+                            kind = favourite.kind, id = favourite.id,
+                            title = favourite.title,
+                            programmeId = favourite.programmeId,
+                            coverLessonId = favourite.coverLessonId
+                        )
+                    } else {
+                        IconBadge(
+                            icon = PawIconName.Heart,
+                            tintIndex = favourite.kind.hashCode()
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -2732,7 +2834,6 @@ fun TrainerAudioScreen(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(Modifier.width(8.dp))
-                            LockBadge(track.premium)
                         }
                         Text(
                             text = track.subtitle,

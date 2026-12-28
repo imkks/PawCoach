@@ -81,7 +81,14 @@ fun LessonVideoPlayer(
     videoUri: String? = null,
     chapters: List<ChapterUi> = emptyList(),
     onBack: () -> Unit,
-    onComplete: () -> Unit = {}
+    onComplete: () -> Unit = {},
+    /**
+     * False when no video pack exists for this lesson at all (Woofz):
+     * the honest state is "No video for this lesson", never an
+     * "Arriving" that cannot resolve. Session hides its row then;
+     * this guards a restored/deep-linked route.
+     */
+    videoExpected: Boolean = true
 ) {
     val haptics = LocalHapticFeedback.current
     var playing by remember(videoUri) { mutableStateOf(false) }
@@ -174,7 +181,7 @@ fun LessonVideoPlayer(
     ) {
         ScreenHeader(
             title = title,
-            subtitle = if (hasVideo) null else "Arriving",
+            subtitle = when { hasVideo -> null; videoExpected -> "Arriving"; else -> null },
             onBack = onBack
         )
         LazyColumn(
@@ -194,7 +201,7 @@ fun LessonVideoPlayer(
                             contentDescription = when {
                                 error != null -> "Video failed to load"
                                 hasVideo -> "Lesson video player"
-                                else -> "Video arriving"
+                                else -> if (videoExpected) "Video arriving" else "No video for this lesson"
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -320,7 +327,7 @@ fun LessonVideoPlayer(
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = "Video arriving.",
+                                text = if (videoExpected) "Video arriving." else "No video for this lesson.",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = Color.White,

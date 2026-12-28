@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -32,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -46,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.Exams
 import com.krish.pawcoach.data.Logic
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.WeightEntry
 import com.krish.pawcoach.platform.ShareExport
 import com.krish.pawcoach.ui.Route
@@ -54,7 +57,10 @@ import com.krish.pawcoach.ui.art.DogAvatar
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
+import com.krish.pawcoach.ui.components.ArticlePackImage
+import com.krish.pawcoach.ui.components.BreedPackImage
 import com.krish.pawcoach.ui.components.ChipPill
+import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.SecondaryButton
@@ -64,6 +70,15 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.max
 import kotlin.math.min
 
+
+/** One Saved row; [lessonIds] feeds the programme cover lookup. */
+private data class SavedRow(
+    val id: String,
+    val title: String,
+    val kind: String,
+    val route: Route?,
+    val lessonIds: List<String> = emptyList()
+)
 
 /**
  * Dog tab: profile hero, lifetime counts, path, passport stamps,
@@ -284,18 +299,32 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             item {
                 var showAllSaved by remember { mutableStateOf(false) }
                 val saved = progress.favourites.mapNotNull { id ->
-                    ui.content.programme(id)?.let { Triple(it.title, "Course", Route.ProgrammeDetail(it.id) as Route?) }
-                        ?: ui.content.solver(id)?.let { Triple(it.title, "Solver", Route.SolverDetail(it.id) as Route?) }
-                        ?: ui.content.article(id)?.let { Triple(it.title, "Article", Route.ArticleDetail(it.id) as Route?) }
-                        ?: ui.content.breed(id)?.let { Triple(it.name, "Breed", Route.BreedDetail(it.id) as Route?) }
+                    ui.content.programme(id)?.let {
+                        SavedRow(it.id, it.title, "Course",
+                            Route.ProgrammeDetail(it.id), it.lessonIds)
+                    }
+                        ?: ui.content.solver(id)?.let {
+                            SavedRow(it.id, it.title, "Solver",
+                                Route.SolverDetail(it.id))
+                        }
+                        ?: ui.content.article(id)?.let {
+                            SavedRow(it.id, it.title, "Article",
+                                Route.ArticleDetail(it.id))
+                        }
+                        ?: ui.content.breed(id)?.let {
+                            SavedRow(it.id, it.name, "Breed",
+                                Route.BreedDetail(it.id))
+                        }
                         ?: ui.content.commands.firstOrNull { it.id == id }
-                            ?.let { Triple(it.name, "Command", null) }
+                            ?.let { SavedRow(it.id, it.name, "Command", null) }
                 }
                 if (saved.isNotEmpty()) {
                     Column {
                         SectionTitle(title = "Saved · ${saved.size}")
                         Spacer(Modifier.height(4.dp))
-                        (if (showAllSaved) saved else saved.take(6)).forEach { (title, kind, route) ->
+                        (if (showAllSaved) saved else saved.take(6)).forEach { row ->
+                            val title = row.title
+                            val route = row.route
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
@@ -309,11 +338,49 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                     )
                                     .padding(vertical = 7.dp)
                             ) {
-                                PawIcon(
-                                    PawIconName.Heart,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                // Cover/thumb where published media
+                                // exists; heart otherwise.
+                                when {
+                                    row.kind == "Course" &&
+                                        MediaWiring.programmeCoverLessonId(
+                                            row.id, row.lessonIds
+                                        ) != null -> ProgrammeCoverPackImage(
+                                        programmeId = row.id,
+                                        lessonIds = row.lessonIds,
+                                        contentDescription = null,
+                                        title = title,
+                                        boostOnMissing = false,
+                                        modifier = Modifier.size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                    row.kind == "Article" &&
+                                        MediaWiring.hasPublishedArticleMedia(
+                                            row.id
+                                        ) -> ArticlePackImage(
+                                        articleId = row.id,
+                                        contentDescription = null,
+                                        thumb = true,
+                                        title = title,
+                                        boostOnMissing = false,
+                                        modifier = Modifier.size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                    row.kind == "Breed" -> BreedPackImage(
+                                        breedId = row.id,
+                                        breedName = title,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp)),
+                                        fallback = {
+                                            DogAvatar(name = title, size = 40.dp)
+                                        }
+                                    )
+                                    else -> PawIcon(
+                                        PawIconName.Heart,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     text = title,

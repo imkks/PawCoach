@@ -1114,7 +1114,7 @@ object AdaptiveV2 {
     /**
      * Reads recent session feedback ("Too hard" / "Just right" / "Too easy",
      * oldest → newest; only the last 5 count, newest weighted most) and decides
-     * whether the next sessions step up, hold, or ease off. Premium feature #6.
+     * whether the next sessions step up, hold, or ease off.
      */
     fun adaptiveDifficulty(feedbackHistory: List<String>): AdaptiveDifficulty {
         val recent = feedbackHistory.map { normV2(it) }.filter { it.isNotBlank() }.takeLast(5)

@@ -107,14 +107,23 @@ object AutoDownloadPlanner {
             .map { it.id }
 
     /**
-     * Download order: the boosted pack first (the lesson/article the
-     * owner just opened), then [frontPackIds] (tiny image packs, see
-     * [imageFrontPackIds] — seconds, so no screen looks blank), then the
-     * user's own path courses in path order ([pathProgrammeIds] =
-     * CurriculumPath.queueForAnchor output: foundations, target,
-     * gap-fill), then every remaining pack in manifest order. Installed,
-     * excluded (permanently failed at this version), bundled and
-     * placeholder packs never queue. No duplicates.
+     * Download order (image-first, Lane 3): [frontPackIds] first (tiny
+     * image-only packs, see [imageFrontPackIds] — health-media.all is
+     * 0.53 MB, seconds, so Care/article/topic slots light up before
+     * any video pack), then the boosted pack (the lesson/course the
+     * owner just opened), then the user's own path courses in path
+     * order ([pathProgrammeIds] = CurriculumPath.queueForAnchor
+     * output: foundations, current course, gap-fill), then every
+     * remaining pack in manifest order. Installed, excluded
+     * (permanently failed at this version), bundled and placeholder
+     * packs never queue. No duplicates.
+     *
+     * Limit, honestly: lesson covers/step images ride inside the
+     * 8-30 MB course-video packs, so a cover cannot arrive before its
+     * whole pack within the current pack structure. Splitting a tiny
+     * `gd-images.<course>` pack per course (covers+steps only) and
+     * publishing it in the manifest would let [imageFrontPackIds]
+     * front those too — that needs new CDN packs, not app code.
      */
     fun queue(
         entries: List<PackManifestEntry>,
@@ -128,10 +137,10 @@ object AutoDownloadPlanner {
             .filter { it.id !in installedIds && it.id !in excludedIds }
         val byId = eligible.associateBy { it.id }
         val ordered = LinkedHashMap<String, PackManifestEntry>()
-        boostPackId?.let { byId[it]?.let { e -> ordered[e.id] = e } }
         for (packId in frontPackIds) {
             byId[packId]?.let { ordered[it.id] = it }
         }
+        boostPackId?.let { byId[it]?.let { e -> ordered[e.id] = e } }
         for (programmeId in pathProgrammeIds) {
             val packId = packIdForProgramme(programmeId) ?: continue
             byId[packId]?.let { ordered[it.id] = it }

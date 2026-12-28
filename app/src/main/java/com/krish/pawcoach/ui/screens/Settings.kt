@@ -66,7 +66,7 @@ import kotlinx.coroutines.withContext
 
 
 /**
- * Settings: Premium status, appearance, notifications, language, backup
+ * Settings: appearance, notifications, language, backup
  * export/import via the system file picker (SAF), re-run quiz, reset, and
  * an honest about/seed-content note. Everything stays on this phone.
  */
@@ -289,35 +289,6 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
             }
         }
 
-        // ---- Premium ---------------------------------------------------------
-        item {
-            Column {
-                SectionTitle(title = "Plan")
-                Spacer(Modifier.height(8.dp))
-                AboutRow("Current", if (user.premium) "Premium" else "Free")
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Premium (test)",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Switch(
-                        checked = user.premium,
-                        onCheckedChange = { vm.setPremium(it) },
-                        modifier = Modifier.semantics {
-                            contentDescription = "Prototype Premium toggle"
-                        }
-                    )
-                }
-            }
-        }
-
         // ---- Appearance --------------------------------------------------------
         item {
             Column {
@@ -470,7 +441,6 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             "Safety + check: always free.",
                             "Breed ratings: tendencies, not destiny.",
                             "Import replaces data. Export first.",
-                            "Premium toggle: testing only.",
                             ui.content.meta.note.ifBlank {
                                 "Placeholder seed content until the full pack."
                             }

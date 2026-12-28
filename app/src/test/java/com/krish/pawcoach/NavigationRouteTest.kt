@@ -467,9 +467,9 @@ class NavigationRouteTest {
             listOf(Route.PlanSummary),
             NavStack.push(cycle, Route.PlanSummary)
         )
-        // Paywall duplicate is a no-op; Exam re-target replaces.
-        val paywall = pushAll(Route.Main(Tab.Train), Route.Paywall, Route.Paywall)
-        assertEquals(listOf(Route.Main(Tab.Train), Route.Paywall), paywall)
+        // Unlock-all: no paywall route; a legacy saved "paywall" entry
+        // is dropped on restore instead of resurrecting a paywall.
+        assertEquals(emptyList<Route>(), NavStack.decode(listOf("paywall")))
         val exam = pushAll(
             Route.Main(Tab.Dog), Route.Exam(), Route.Exam(programmeId = "a")
         )
@@ -533,7 +533,7 @@ class NavigationRouteTest {
             Route.ProgrammeDetail("gd-prog-basic"), Route.Session("l1"),
             Route.SolverDetail("s1"), Route.ArticleDetail("a1"),
             Route.BreedDetail("b1"), Route.Exam(), Route.Exam("p1", "e1"),
-            Route.Paywall, Route.Settings, Route.Walk, Route.PackManager,
+            Route.Settings, Route.Walk, Route.PackManager,
             Route.Search, Route.Collections, Route.PuppyCalendar,
             Route.BehaviourDiary, Route.Games, Route.BreedId,
             Route.FamilyShare, Route.Moments, Route.TrainerAudio,

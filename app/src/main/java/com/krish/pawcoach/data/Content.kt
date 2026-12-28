@@ -2,6 +2,7 @@ package com.krish.pawcoach.data
 
 import android.content.Context
 import com.google.gson.Gson
+import com.krish.pawcoach.platform.FeatureFlags
 
 /**
  * Loads the bundled seed content pack (assets/seed-content.json) via Gson.
@@ -40,12 +41,17 @@ object ContentLoader {
      * collection/string so the rest of the app can trust Models.kt types. This matters
      * when the seed asset is swapped for a real export with optional fields omitted.
      */
-    private fun sanitize(pack: ContentPack): ContentPack = pack.copy(
+    internal fun sanitize(pack: ContentPack): ContentPack = pack.copy(
         meta = (pack.meta ?: ContentMeta()).let {
             it.copy(note = safeStr(it.note), version = safeStr(it.version))
         },
+        // Unlock-all (Krish): source-pack premium flags are ignored while
+        // FeatureFlags.PAYWALL_ENABLED is false, so no course, lesson,
+        // command, solver or article can render a lock or badge. Flipping
+        // that one switch restores the pack's own flags.
         programmes = safeList(pack.programmes).filterNotNull().map { p ->
             p.copy(
+                premium = p.premium && FeatureFlags.PAYWALL_ENABLED,
                 id = safeStr(p.id), title = safeStr(p.title), category = safeStr(p.category),
                 level = safeStr(p.level), description = safeStr(p.description),
                 colour = safeStr(p.colour).ifBlank { "#1B5E5A" },
@@ -57,6 +63,7 @@ object ContentLoader {
         },
         lessons = safeList(pack.lessons).filterNotNull().map { l ->
             l.copy(
+                premium = l.premium && FeatureFlags.PAYWALL_ENABLED,
                 id = safeStr(l.id), programmeId = safeStr(l.programmeId),
                 title = safeStr(l.title), category = safeStr(l.category),
                 // Rendered copy only: dead Woofz "Talk to a Coach" escalation is
@@ -75,6 +82,7 @@ object ContentLoader {
         },
         commands = safeList(pack.commands).filterNotNull().map { c ->
             c.copy(
+                premium = c.premium && FeatureFlags.PAYWALL_ENABLED,
                 id = safeStr(c.id), name = safeStr(c.name),
                 level = safeStr(c.level), how = safeStr(c.how)
             )
@@ -85,6 +93,7 @@ object ContentLoader {
         solvers = safeList(pack.solvers).filterNotNull().map { s ->
             SolverSafety.enrichSolver(
                 s.copy(
+                    premium = s.premium && FeatureFlags.PAYWALL_ENABLED,
                     id = safeStr(s.id), title = safeStr(s.title), safety = safeStr(s.safety),
                     safetyProvenance = safeStr(s.safetyProvenance),
                     assessment = safeList(s.assessment).filterNotNull().map { q ->
@@ -103,6 +112,7 @@ object ContentLoader {
         },
         articles = safeList(pack.articles).filterNotNull().map { a ->
             a.copy(
+                premium = a.premium && FeatureFlags.PAYWALL_ENABLED,
                 id = safeStr(a.id), title = safeStr(a.title), category = safeStr(a.category),
                 takeaways = safeList(a.takeaways).filterNotNull(),
                 body = safeList(a.body).filterNotNull()

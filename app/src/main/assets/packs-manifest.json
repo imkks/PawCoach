@@ -1007,9 +1007,9 @@
    "delivery": "cdn-one-time",
    "freeOrPremium": "free",
    "priority": "P0",
-   "status": "placeholder - zip built (363253 B, sha256 a588ccd85094eea4f69a9ec2593a4fbe0deea558d3e5224705f04434e799380a), upload pending via Ajam to packs/solver-media.all/1.0.0.zip; on upload flip version to 1.0.0, sha256 to that checksum, status to published on Cloudflare R2",
-   "version": "0.1.0-placeholder",
-   "sha256": ""
+   "status": "published on Cloudflare R2",
+   "version": "1.0.0",
+   "sha256": "a588ccd85094eea4f69a9ec2593a4fbe0deea558d3e5224705f04434e799380a"
   },
   {
    "id": "breed-media.all",

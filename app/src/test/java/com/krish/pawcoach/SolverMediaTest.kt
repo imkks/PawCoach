@@ -17,13 +17,12 @@ import org.junit.Test
 /**
  * solver-media.all wiring (2026-12-28). Zip built — 363,253 B,
  * sha256 a588ccd8...380a, solver/<id>.webp x23 + empty/<name>.webp
- * x6 — but upload pending via Ajam to packs/solver-media.all/
- * 1.0.0.zip, so the manifest entry stays a PLACEHOLDER: slots are
+ * x6 — published on R2 at packs/solver-media.all/1.0.0.zip
+ * (HEAD 200, 363,253 B verified): slots are
  * wired (detail hero, Train cells/rows, search/favourite rows,
- * Today urgent cells, EmptyState) and show Canvas art until the
- * pack publishes; it never queues and never boosts. These tests
- * pin the paths, the empty-state mapping, the placeholder posture
- * and the queue slot it takes once published (image-front tier,
+ * Today urgent cells, EmptyState), auto-download image-front and
+ * boost on open. These tests pin the paths, the empty-state
+ * mapping, the published posture and the queue slot (image-front tier,
  * after woofz-media, before breed).
  */
 class SolverMediaTest {
@@ -168,34 +167,28 @@ class SolverMediaTest {
     }
 
     @Test
-    fun manifestEntryStaysPlaceholderAndNeverQueuesOrBoosts() {
+    fun manifestEntryPublishedQueuesAndBoosts() {
         val entry = manifest.byId("solver-media.all")
         assertNotNull(entry)
         entry!!
-        // Built zip, upload pending: placeholder version + blank
-        // checksum, real size/count/media so the publish flip is
-        // version + sha256 + status only.
-        assertTrue(entry.isPlaceholder)
-        assertEquals("", entry.sha256)
-        assertTrue(entry.version.contains("placeholder"))
+        // Published on R2 2026-12-28: 363,253 B, HEAD 200 verified.
+        assertFalse(entry.isPlaceholder)
+        assertEquals(
+            "a588ccd85094eea4f69a9ec2593a4fbe0deea558d3e5224705f04434e799380a",
+            entry.sha256
+        )
+        assertEquals("1.0.0", entry.version)
         assertEquals("webp", entry.mediaTypes)
         assertEquals(0.35, entry.estSizeMb!!, 0.001)
         assertTrue(entry.itemCount.contains("23 solver"))
         assertTrue(entry.itemCount.contains("6 empty-state"))
-        assertTrue(entry.status.contains("upload pending"))
-        assertTrue(
-            entry.status.contains(
-                "a588ccd85094eea4f69a9ec2593a4fbe0deea558d3e5224705f04434e799380a"
-            )
-        )
-        // Ready count unchanged: solver pack is not published.
+        assertTrue(entry.status.contains("published on Cloudflare R2"))
         val ready = manifest.downloadable().filter { !it.isPlaceholder }
-        assertEquals(13, ready.size)
-        assertFalse(ready.any { it.id == "solver-media.all" })
-        // Never queues, never boosts, not image-front while placeholder.
-        assertFalse(AutoDownloadPlanner.isAutoDownloadable(entry))
-        assertFalse(AutoDownloadPlanner.isBoostable(entry))
-        assertFalse(PackImagePaths.isImageOnlyPack(entry))
+        assertEquals(14, ready.size)
+        assertTrue(ready.any { it.id == "solver-media.all" })
+        assertTrue(AutoDownloadPlanner.isAutoDownloadable(entry))
+        assertTrue(AutoDownloadPlanner.isBoostable(entry))
+        assertTrue(PackImagePaths.isImageOnlyPack(entry))
         val queue = AutoDownloadPlanner.queue(
             entries = manifest.entries,
             pathProgrammeIds = listOf("gd-prog-essential"),
@@ -204,8 +197,8 @@ class SolverMediaTest {
             frontPackIds = AutoDownloadPlanner.imageFrontPackIds(manifest.entries),
             imagePackIds = AutoDownloadPlanner.imagePackIds(manifest.entries)
         ).map { it.id }
-        assertFalse("solver-media.all" in queue)
-        assertFalse(
+        assertTrue("solver-media.all" in queue)
+        assertTrue(
             "solver-media.all" in
                 AutoDownloadPlanner.imageFrontPackIds(manifest.entries)
         )

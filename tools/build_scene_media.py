@@ -26,8 +26,6 @@ cover_index = {k: i for i, k in enumerate(lane_b)}
 def encoded(name):
     items = sorted(mapping[name].items())
     body = ";".join(f"{i}={cover_index[k]}" for i, k in items)
-    chunks = [body[i:i + 110] for i in range(0, len(body), 110)]
-    # split only on ';' boundaries so no entry is cut in half
     chunks, cur = [], ""
     for part in body.split(";"):
         if len(cur) + len(part) + 1 > 110 and cur:
@@ -35,9 +33,11 @@ def encoded(name):
         else:
             cur = f"{cur};{part}" if cur else part
     if cur: chunks.append(cur)
-    joined = "\n        + ".join(f'"{c};"' if n < len(chunks) - 1 else f'"{c}"'
-                                 for n, c in enumerate(chunks))
-    return joined
+    # Raw string, not a '+' chain: ~330 concatenations overflow
+    # the Kotlin compiler stack. decode() trims each entry.
+    q = chr(34) * 3
+    lines = chr(10).join('        ' + c + ';' for c in chunks)
+    return q + chr(10) + lines + chr(10) + '        ' + q
 
 def string_list(name, values, indent="    "):
     lines = [f"{indent}val {name}: List<String> = listOf("]
@@ -96,10 +96,11 @@ object SceneMedia {{
         {encoded("programmes")}
 
     private fun decode(table: String): Map<String, String> =
-        table.split(';').filter {{ it.isNotBlank() }}.associate {{
-            val id = it.substringBefore('=')
-            id to coverKeys[it.substringAfter('=').toInt()]
-        }}
+        table.split(';').map {{ it.trim() }}
+            .filter {{ it.isNotBlank() }}.associate {{
+                val id = it.substringBefore('=')
+                id to coverKeys[it.substringAfter('=').toInt()]
+            }}
 
     /** Lesson id -> scene cover key (1,107/1,107 core-pack lessons). */
     val lessonCovers: Map<String, String> by lazy {{ decode(lessonTable) }}

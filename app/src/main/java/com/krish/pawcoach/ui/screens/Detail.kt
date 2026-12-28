@@ -93,6 +93,7 @@ import com.krish.pawcoach.ui.components.ChipPill
 import com.krish.pawcoach.ui.components.CommandPackImage
 import com.krish.pawcoach.ui.components.LessonOrProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
+import com.krish.pawcoach.ui.components.ScenePackImage
 import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
@@ -2027,7 +2028,11 @@ private fun ExamResult(
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            DogIllustration(modifier = Modifier.size(120.dp), seed = 9, happy = passed)
+            ScenePackImage(
+                sceneKey = if (passed) "celebration_graduation_collie"
+                    else "exam_quiz_boxer",
+                modifier = Modifier.size(120.dp), seed = 9, happy = passed
+            )
             Spacer(Modifier.height(16.dp))
             Text(
                 text = when {

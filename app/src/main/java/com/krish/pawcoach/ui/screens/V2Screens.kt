@@ -66,8 +66,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.krish.pawcoach.data.MediaWiring
+import com.krish.pawcoach.data.SceneMedia
 import com.krish.pawcoach.ui.art.DogAvatar
-import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
@@ -81,6 +81,7 @@ import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.ProgressRing
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
+import com.krish.pawcoach.ui.components.ScenePackImage
 import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.SectionTitle
 import kotlinx.coroutines.delay
@@ -910,6 +911,7 @@ private fun MediaThumb(
     )
     val slot = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
     when (media?.kind) {
+        MediaWiring.SearchMediaKind.SCENE_COVER,
         MediaWiring.SearchMediaKind.LESSON_COVER -> LessonCoverPackImage(
             lessonId = media.mediaId,
             programmeId = media.programmeId,
@@ -919,25 +921,14 @@ private fun MediaThumb(
             modifier = slot
         )
         MediaWiring.SearchMediaKind.PROGRAMME_COVER ->
-            if (MediaWiring.hasPublishedWoofzProgrammeCover(media.mediaId)) {
-                ProgrammeCoverPackImage(
-                    programmeId = media.mediaId,
-                    lessonIds = emptyList(),
-                    contentDescription = null,
-                    title = item.title,
-                    boostOnMissing = false,
-                    modifier = slot
-                )
-            } else {
-                LessonCoverPackImage(
-                    lessonId = media.mediaId,
-                    programmeId = media.programmeId,
-                    contentDescription = null,
-                    title = item.title,
-                    boostOnMissing = false,
-                    modifier = slot
-                )
-            }
+            ProgrammeCoverPackImage(
+                programmeId = media.mediaId,
+                lessonIds = listOfNotNull(item.coverLessonId.takeIf { it.isNotBlank() }),
+                contentDescription = null,
+                title = item.title,
+                boostOnMissing = false,
+                modifier = slot
+            )
         MediaWiring.SearchMediaKind.COMMAND_ICON -> CommandPackImage(
             commandId = media.mediaId,
             contentDescription = null,
@@ -1062,9 +1053,13 @@ fun CollectionsScreen(
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
-                            DogIllustration(
+                            ScenePackImage(
+                                sceneKey = SceneMedia.breedSpotKey(
+                                    collection.id.hashCode()
+                                ),
                                 seed = collection.id.hashCode(),
                                 happy = true,
+                                boostOnMissing = false,
                                 modifier = Modifier.size(84.dp)
                             )
                         }
@@ -1298,7 +1293,8 @@ fun PuppyCalendarScreen(
                                 .clip(RoundedCornerShape(16.dp))
                         )
                     } else {
-                        DogIllustration(
+                        ScenePackImage(
+                            sceneKey = "puppy_chihuahua",
                             seed = week, happy = true,
                             modifier = Modifier.size(104.dp)
                         )
@@ -1743,7 +1739,7 @@ fun GamesScreen(
                             color = Color.White.copy(alpha = 0.85f)
                         )
                     }
-                    DogIllustration(seed = 7, happy = true, modifier = Modifier.size(104.dp))
+                    ScenePackImage(sceneKey = "games-enrichment", seed = 7, happy = true, modifier = Modifier.size(104.dp))
                 }
             }
         }
@@ -2180,7 +2176,10 @@ fun BreedIdQuizScreen(
                                 .clip(RoundedCornerShape(16.dp))
                         )
                     } else {
-                        DogIllustration(
+                        ScenePackImage(
+                            sceneKey = SceneMedia.breedSpotKey(
+                                answer.name.hashCode()
+                            ),
                             seed = answer.name.hashCode(),
                             happy = true,
                             modifier = Modifier
@@ -2254,6 +2253,15 @@ fun BreedIdQuizScreen(
                             modifier = Modifier.weight(1f)
                         )
                         if (revealed && isAnswer) {
+                            ScenePackImage(
+                                sceneKey = "quiz_correct_corgi",
+                                contentDescription = null,
+                                modifier = Modifier.size(36.dp)
+                                    .clip(RoundedCornerShape(9.dp)),
+                                boostOnMissing = false,
+                                quietFallback = true
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Correct",
                                 style = MaterialTheme.typography.labelLarge,
@@ -2580,7 +2588,7 @@ fun MomentsScreen(
                             color = Color.White.copy(alpha = 0.85f)
                         )
                     }
-                    DogIllustration(seed = 11, happy = true, modifier = Modifier.size(104.dp))
+                    ScenePackImage(sceneKey = "celebration_graduation_collie", seed = 11, happy = true, modifier = Modifier.size(104.dp))
                 }
             }
         }
@@ -2680,9 +2688,13 @@ fun MomentsScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            DogIllustration(
+                            ScenePackImage(
+                                sceneKey = SceneMedia.breedSpotKey(
+                                    moment.id.hashCode()
+                                ),
                                 seed = moment.id.hashCode(),
                                 happy = true,
+                                boostOnMissing = false,
                                 modifier = Modifier.size(92.dp)
                             )
                             if (moment.hasPhoto) {

@@ -167,6 +167,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             Column {
                 SectionTitle(
                     title = "Reminders",
+                    sceneKey = "care_vet_labrador",
                     actionText = "Add",
                     onAction = { showAddReminder = true }
                 )
@@ -261,6 +262,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             Column {
                 SectionTitle(
                     title = "Weight",
+                    sceneKey = "care_nutrition_cavalier",
                     actionText = "Add",
                     onAction = { showAddWeight = true }
                 )
@@ -334,6 +336,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             Column {
                 SectionTitle(
                     title = "Diary · ${dogDiary.size}",
+                    sceneKey = "care_grooming_bichon",
                     actionText = "Add",
                     onAction = { showAddDiary = true }
                 )
@@ -410,7 +413,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 val bands = ui.content.puppySchedule
                 val band = bands[selectedBand.coerceIn(0, bands.lastIndex)]
                 Column {
-                    SectionTitle(title = "Puppy")
+                    SectionTitle(title = "Puppy", sceneKey = "puppy_chihuahua")
                     Spacer(Modifier.height(10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -469,7 +472,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
             var showAllGuides by remember { mutableStateOf(false) }
             Column {
-                SectionTitle(title = "Guides · ${filteredCare.size}")
+                SectionTitle(title = "Guides · ${filteredCare.size}", sceneKey = "care_health_frenchie")
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -644,7 +647,7 @@ private fun WellnessCard(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        SectionTitle(title = "Check-in")
+        SectionTitle(title = "Check-in", sceneKey = "care_health_frenchie")
         Spacer(Modifier.height(6.dp))
         when {
             step == -1 -> {

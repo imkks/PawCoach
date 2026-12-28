@@ -27,12 +27,12 @@ class PackTest {
 
     // ---- manifest / registry ----
     @Test
-    fun builtInRegistry_hasAll70Packs() {
+    fun builtInRegistry_hasAll71Packs() {
         val registry = PackRegistry.builtIn()
-        assertEquals(70, registry.size)
-        assertEquals(70, registry.entries.map { it.id }.toSet().size)
+        assertEquals(71, registry.size)
+        assertEquals(71, registry.entries.map { it.id }.toSet().size)
         assertEquals(1, registry.bundled().size)
-        assertEquals(69, registry.downloadable().size)
+        assertEquals(70, registry.downloadable().size)
         assertEquals(PackConfig.CORE_PACK_ID, registry.bundled()[0].id)
     }
 
@@ -169,9 +169,9 @@ class PackTest {
     @Test
     fun migration_allPacksCovered() {
         val states = migrateAllPackStates(emptyMap(), PackRegistry.builtIn())
-        assertEquals(70, states.size)
+        assertEquals(71, states.size)
         assertEquals(PackState.Installed, states["core"]!!.state)
-        assertEquals(69, states.values.count { it.state == PackState.Placeholder })
+        assertEquals(70, states.values.count { it.state == PackState.Placeholder })
     }
 
     // ---- storage accounting ----

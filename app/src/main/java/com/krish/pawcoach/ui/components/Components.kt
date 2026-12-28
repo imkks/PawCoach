@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.PackImagePaths
+import com.krish.pawcoach.data.SceneMedia
 import com.krish.pawcoach.platform.AutoDownloads
 import com.krish.pawcoach.platform.MediaEngine
 import com.krish.pawcoach.platform.PackManager
@@ -75,6 +76,7 @@ import com.krish.pawcoach.platform.PackReady
 import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogAvatar
 import com.krish.pawcoach.ui.art.DogIllustration
+import com.krish.pawcoach.ui.art.DogMood
 import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PackImageFallback
 import com.krish.pawcoach.ui.art.PawIcon
@@ -513,13 +515,26 @@ fun SectionTitle(
     modifier: Modifier = Modifier,
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
-    count: Int? = null
+    count: Int? = null,
+    /** Scene illustration key (scene-media.all); quiet paw until upload. */
+    sceneKey: String? = null
 ) {
     val tokens = LocalPawTokens.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (sceneKey != null) {
+            ScenePackImage(
+                sceneKey = sceneKey,
+                contentDescription = null,
+                modifier = Modifier.size(40.dp)
+                    .clip(RoundedCornerShape(PawRadius.control)),
+                boostOnMissing = false,
+                quietFallback = true
+            )
+            Spacer(modifier = Modifier.width(PawSpacing.md))
+        }
         Text(
             text = title.toSentenceCase(),
             style = MaterialTheme.typography.titleMedium,
@@ -794,6 +809,8 @@ fun PackImage(
     seed: Int = artSeedFor(imageKey),
     maxDimensionPx: Int = 1080,
     boostOnMissing: Boolean = true,
+    /** Extra packs a visible slot may boost (scene + published chain). */
+    boostPackIds: List<String> = emptyList(),
     /** Fallback specificity: what this image is of, in the owner's words. */
     context: ArtContext = ArtContext.Lesson,
     title: String = "",
@@ -813,16 +830,18 @@ fun PackImage(
     val packVersion by PackReady.version.collectAsState()
     var bitmap by remember(imageKey) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(imageKey, packId, packVersion) {
+    LaunchedEffect(imageKey, packId, boostPackIds, packVersion) {
         val decoded = withContext(Dispatchers.IO) {
             PackReady.ensureRefreshed(context)
             val file = resolve(context)
-            if (file == null && packId != null && boostOnMissing &&
-                !PackManager.isInstalled(context, packId)
-            ) {
+            if (file == null && boostOnMissing) {
                 // Needed now, not after the rest of the queue. No-op if
-                // already queued first / downloading / paused / off.
-                AutoDownloads.boost(context, packId)
+                // already queued first / downloading / paused / off, and
+                // a no-op for placeholder packs (scene-media.all until
+                // upload: AutoDownloads.boost refuses unpublished packs).
+                (listOfNotNull(packId) + boostPackIds).distinct()
+                    .filter { !PackManager.isInstalled(context, it) }
+                    .forEach { AutoDownloads.boost(context, it) }
             }
             file?.let { MediaEngine.decodeImageFile(it, maxDimensionPx) }
         }
@@ -842,6 +861,66 @@ fun PackImage(
     } else {
         fallback(modifier)
     }
+}
+
+/**
+ * Scene illustration from scene-media.all (`scene/<key>.webp`, 168
+ * keys: mapped covers, category shelves, heroes/spots). Upload
+ * pending: [quietFallback] slots (shelf/section thumbs that had no
+ * art before) show a quiet paw tile, hero slots keep the exact
+ * Canvas dog they replace, until the pack publishes.
+ */
+@Composable
+fun ScenePackImage(
+    sceneKey: String,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+    seed: Int = artSeedFor(sceneKey),
+    title: String = "",
+    context: ArtContext = ArtContext.Lesson,
+    boostOnMissing: Boolean = true,
+    quietFallback: Boolean = false,
+    /** Canvas fallback mood, matching the slot this replaces. */
+    happy: Boolean = true,
+    mood: DogMood? = null,
+    fallback: (@Composable (Modifier) -> Unit)? = null
+) {
+    PackImage(
+        imageKey = "scene:$sceneKey",
+        packId = PackImagePaths.SCENE_PACK_ID,
+        resolve = { ctx -> MediaEngine.resolveSceneImage(ctx, sceneKey) },
+        contentDescription = contentDescription,
+        modifier = modifier,
+        seed = seed,
+        maxDimensionPx = 720,
+        boostOnMissing = boostOnMissing,
+        context = context,
+        title = title,
+        fallback = fallback ?: { slotModifier ->
+            if (quietFallback) {
+                Box(
+                    modifier = slotModifier
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PawIcon(
+                        name = PawIconName.Dog,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                DogIllustration(
+                    modifier = slotModifier,
+                    seed = seed,
+                    happy = happy,
+                    mood = mood,
+                    context = context,
+                    title = title
+                )
+            }
+        }
+    )
 }
 
 /** Step illustration for a lesson page (Session). Boosts its course pack. */
@@ -870,9 +949,9 @@ fun StepPackImage(
 }
 
 /**
- * Article/health cover (Detail header, Care rows with [thumb] = true).
- * Only gd-health-* articles have a cover pack; the rest get the
- * designed fallback immediately, with no waiting and no boost.
+ * Article cover (Detail header, Care/reading/search rows): mapped
+ * scene cover first (122/122), then the published health/certificate
+ * cover, then the designed Canvas fallback.
  */
 @Composable
 fun ArticlePackImage(
@@ -885,12 +964,17 @@ fun ArticlePackImage(
     /** List rows pass false: the queue already fronts health media. */
     boostOnMissing: Boolean = true
 ) {
+    val sceneKey = SceneMedia.articleCoverKey(articleId)
     PackImage(
         imageKey = if (thumb) "article-thumb:$articleId" else "article:$articleId",
         packId = PackImagePaths.packIdForArticle(articleId),
+        boostPackIds = if (sceneKey != null) {
+            listOf(PackImagePaths.SCENE_PACK_ID)
+        } else emptyList(),
         resolve = { context ->
-            if (thumb) MediaEngine.resolveArticleThumb(context, articleId)
-            else MediaEngine.resolveArticleImage(context, articleId)
+            sceneKey?.let { MediaEngine.resolveSceneImage(context, it) }
+                ?: if (thumb) MediaEngine.resolveArticleThumb(context, articleId)
+                else MediaEngine.resolveArticleImage(context, articleId)
         },
         contentDescription = contentDescription,
         modifier = modifier,
@@ -902,7 +986,8 @@ fun ArticlePackImage(
     )
 }
 
-/** Lesson cover for course/lesson cards (40/40 GoDog covers ship). */
+/** Lesson cover: mapped scene cover first (1,107/1,107), then the
+ * published GoDog cover, then Canvas. */
 @Composable
 fun LessonCoverPackImage(
     lessonId: String,
@@ -920,10 +1005,17 @@ fun LessonCoverPackImage(
     boostOnMissing: Boolean = true
 ) {
     val packId = programmeId?.let { PackManager.packIdForProgramme(it) }
+    val sceneKey = SceneMedia.lessonCoverKey(lessonId)
     PackImage(
         imageKey = "lesson-cover:$lessonId",
         packId = packId,
-        resolve = { context -> MediaEngine.resolveLessonImage(context, lessonId, packId) },
+        boostPackIds = if (sceneKey != null) {
+            listOf(PackImagePaths.SCENE_PACK_ID)
+        } else emptyList(),
+        resolve = { context ->
+            sceneKey?.let { MediaEngine.resolveSceneImage(context, it) }
+                ?: MediaEngine.resolveLessonImage(context, lessonId, packId)
+        },
         contentDescription = contentDescription,
         modifier = modifier,
         seed = seed,
@@ -935,10 +1027,9 @@ fun LessonCoverPackImage(
 }
 
 /**
- * Programme cover: a GoDog programme reuses its first lesson's cover
- * (gd-video.<course>/images/lessons/<firstLessonId>.webp); a Woofz
- * programme/plan uses its own cover in woofz-media.all (75 of 79;
- * the 2 orphan buckets and 2 plans keep the animated course dog).
+ * Programme cover: mapped scene cover first (88/88, orphan buckets
+ * included), then the published cover (GoDog first-lesson cover or
+ * woofz-media programme cover), then the animated course dog.
  */
 @Composable
 fun ProgrammeCoverPackImage(
@@ -949,38 +1040,44 @@ fun ProgrammeCoverPackImage(
     title: String = "",
     boostOnMissing: Boolean = true
 ) {
+    val sceneKey = SceneMedia.programmeCoverKey(programmeId)
     val coverLessonId = MediaWiring.programmeCoverLessonId(programmeId, lessonIds)
-    when {
-        coverLessonId != null -> LessonCoverPackImage(
-            lessonId = coverLessonId,
-            programmeId = programmeId,
-            contentDescription = contentDescription,
-            modifier = modifier,
-            title = title,
-            boostOnMissing = boostOnMissing
-        )
-        MediaWiring.hasPublishedWoofzProgrammeCover(programmeId) -> PackImage(
-            imageKey = "programme-cover:$programmeId",
-            packId = PackImagePaths.WOOFZ_PACK_ID,
-            resolve = { context -> MediaEngine.resolveProgrammeImage(context, programmeId) },
-            contentDescription = contentDescription,
-            modifier = modifier,
-            seed = artSeedFor(programmeId),
-            maxDimensionPx = 720,
-            boostOnMissing = boostOnMissing,
-            context = ArtContext.Course,
-            title = title.ifBlank { contentDescription ?: "" }
-        )
-        else -> DogIllustration(
-            modifier = modifier,
-            seed = artSeedFor(programmeId),
-            context = ArtContext.Course,
-            title = title
-        )
+    val publishedPackId = when {
+        coverLessonId != null -> PackManager.packIdForProgramme(programmeId)
+        MediaWiring.hasPublishedWoofzProgrammeCover(programmeId) ->
+            PackImagePaths.WOOFZ_PACK_ID
+        else -> null
     }
+    PackImage(
+        imageKey = "programme-cover:$programmeId",
+        packId = publishedPackId,
+        boostPackIds = if (sceneKey != null) {
+            listOf(PackImagePaths.SCENE_PACK_ID)
+        } else emptyList(),
+        resolve = { context ->
+            sceneKey?.let { MediaEngine.resolveSceneImage(context, it) }
+                ?: coverLessonId?.let {
+                    MediaEngine.resolveLessonImage(context, it, publishedPackId)
+                }
+                ?: if (publishedPackId == PackImagePaths.WOOFZ_PACK_ID) {
+                    MediaEngine.resolveProgrammeImage(context, programmeId)
+                } else null
+        },
+        contentDescription = contentDescription,
+        modifier = modifier,
+        seed = artSeedFor(programmeId),
+        maxDimensionPx = 720,
+        boostOnMissing = boostOnMissing,
+        context = ArtContext.Course,
+        title = title.ifBlank { contentDescription ?: "" }
+    )
 }
 
-/** Command cover or icon from woofz-media.all, falling back to animated art. */
+/**
+ * Command cover/icon: the 22 screens-only commands use their scene
+ * cover (`scene/commands/<id>.webp`, dialog/rows/search); the 48
+ * published commands keep woofz-media cover/icon. Canvas fallback.
+ */
 @Composable
 fun CommandPackImage(
     commandId: String,
@@ -991,11 +1088,16 @@ fun CommandPackImage(
     title: String = "",
     boostOnMissing: Boolean = true
 ) {
+    val scene = SceneMedia.hasCommandCover(commandId)
     PackImage(
         imageKey = if (icon) "command-icon:$commandId" else "command:$commandId",
-        packId = if (MediaWiring.hasPublishedCommandMedia(commandId)) PackImagePaths.WOOFZ_PACK_ID else null,
+        packId = if (scene) PackImagePaths.SCENE_PACK_ID
+            else if (MediaWiring.hasPublishedCommandMedia(commandId)) {
+                PackImagePaths.WOOFZ_PACK_ID
+            } else null,
         resolve = { context ->
-            if (icon) MediaEngine.resolveCommandIcon(context, commandId)
+            if (scene) MediaEngine.resolveSceneCommandImage(context, commandId)
+            else if (icon) MediaEngine.resolveCommandIcon(context, commandId)
             else MediaEngine.resolveCommandImage(context, commandId)
         },
         contentDescription = contentDescription,
@@ -1145,10 +1247,10 @@ fun EmptyPackImage(
 }
 
 /**
- * Cover for a lesson slot: the lesson's own cover (GoDog) or its
- * programme cover (Woofz — lesson media is in no published pack).
- * Renders the animated lesson dog when neither exists (orphan
- * buckets), so the slot is never blank. Rule: [MediaWiring.coverForLesson].
+ * Cover for a lesson slot: its mapped scene cover (all lessons;
+ * published GoDog/programme cover then Canvas until scene-media.all
+ * publishes). Renders the animated lesson dog only for an unmapped
+ * id, so the slot is never blank. Rule: [MediaWiring.coverForLesson].
  * Hero/detail slots keep the boost; list rows pass false.
  */
 @Composable
@@ -1169,6 +1271,7 @@ fun LessonOrProgrammeCoverPackImage(
             title = title
         )
         else -> when (cover.kind) {
+            MediaWiring.SearchMediaKind.SCENE_COVER,
             MediaWiring.SearchMediaKind.LESSON_COVER -> LessonCoverPackImage(
                 lessonId = cover.mediaId,
                 programmeId = cover.programmeId,
@@ -1204,7 +1307,24 @@ fun OwnDogBreedAvatar(
     boostOnMissing: Boolean = true
 ) {
     if (breedId == null) {
-        DogAvatar(name = dogName, size = size)
+        // Mixed/Other dogs get the mixed-terrier scene spot (Canvas
+        // avatar until upload); a custom breed name keeps the avatar,
+        // never a wrong breed's picture.
+        val mixed = breedName.isBlank() ||
+            listOf("mixed", "mix", "other").any {
+                breedName.contains(it, ignoreCase = true)
+            }
+        if (mixed) {
+            ScenePackImage(
+                sceneKey = "breed_mixed_terrier_bandana",
+                contentDescription = null,
+                modifier = Modifier.size(size).clip(CircleShape),
+                boostOnMissing = boostOnMissing,
+                fallback = { DogAvatar(name = dogName, size = size) }
+            )
+        } else {
+            DogAvatar(name = dogName, size = size)
+        }
     } else {
         BreedPackImage(
             breedId = breedId,

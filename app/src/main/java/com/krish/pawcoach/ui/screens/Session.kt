@@ -91,6 +91,7 @@ import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.LessonOrProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
+import com.krish.pawcoach.ui.components.ScenePackImage
 import com.krish.pawcoach.ui.components.StepPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
@@ -732,7 +733,8 @@ private fun FeedbackPage(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
-        DogIllustration(
+        ScenePackImage(
+            sceneKey = "breed_jack_russell_agility",
             modifier = Modifier.size(104.dp),
             seed = artSeedFor(dogName),
             mood = DogMood.Focused,
@@ -790,7 +792,8 @@ private fun CelebrationScreen(
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            DogIllustration(
+            ScenePackImage(
+                sceneKey = "celebration_puppy_golden",
                 modifier = Modifier.size(132.dp),
                 seed = artSeedFor(lesson.id),
                 mood = DogMood.Joyful,

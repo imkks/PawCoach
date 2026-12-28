@@ -70,7 +70,6 @@ import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.CelebrationBurst
 import com.krish.pawcoach.ui.art.DogAvatar
-import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
@@ -78,6 +77,7 @@ import com.krish.pawcoach.ui.components.BreedPackImage
 import com.krish.pawcoach.ui.components.LessonOrProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.OwnDogBreedAvatar
 import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
+import com.krish.pawcoach.ui.components.ScenePackImage
 import com.krish.pawcoach.ui.components.ChipPill
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.PawProgressBar
@@ -242,7 +242,7 @@ fun OnboardingScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     )
                     Spacer(Modifier.height(20.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        DogIllustration(modifier = Modifier.size(72.dp), seed = 1, happy = true)
+                        ScenePackImage(sceneKey = "puppy_training_aussie", modifier = Modifier.size(72.dp), seed = 1, happy = true)
                         if (name.isNotBlank()) {
                             Spacer(Modifier.size(14.dp))
                             Text(
@@ -496,7 +496,7 @@ private fun WelcomeStep(onStart: () -> Unit, onDemo: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(24.dp))
-        DogIllustration(modifier = Modifier.size(190.dp), seed = 1, happy = true)
+        ScenePackImage(sceneKey = "onboarding_welcome_corgi", modifier = Modifier.size(190.dp), seed = 1, happy = true)
         Spacer(Modifier.height(20.dp))
         Text(
             text = "Train together.",
@@ -555,7 +555,7 @@ private fun BuildingStep(dogName: String, stage: Int) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        DogIllustration(modifier = Modifier.size(180.dp), seed = 2, happy = true)
+        ScenePackImage(sceneKey = "onboarding_building_plan_poodle", modifier = Modifier.size(180.dp), seed = 2, happy = true)
         Spacer(Modifier.height(24.dp))
         Text(
             text = "Building $dogName's plan",
@@ -615,6 +615,12 @@ fun PlanSummaryScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 .padding(20.dp),
             verticalArrangement = Arrangement.Center
         ) {
+            ScenePackImage(
+                sceneKey = "onboarding_plan_ready_shepherd",
+                modifier = Modifier.size(144.dp),
+                seed = 2, happy = true
+            )
+            Spacer(Modifier.height(16.dp))
             EmptyState(
                 title = "No plan yet",
                 body = "7 questions.",

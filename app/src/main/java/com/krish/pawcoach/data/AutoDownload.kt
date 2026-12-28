@@ -13,11 +13,11 @@ package com.krish.pawcoach.data
  * "Real" pack = a manifest entry that is actually published: not the
  * bundled core and not a placeholder (placeholder = no SHA-256 yet /
  * placeholder version, i.e. no file on the CDN to fetch and nothing to
- * verify against). Today that is 13 packs — 9 GoDog course-video packs,
- * health-media.all, woofz-media.all, woofz-audio.sfx and
- * breed-media.all. Placeholder rows (solver-media.all today: zip
+ * verify against). Today that is 14 packs — 9 GoDog course-video packs,
+ * health-media.all, woofz-media.all, woofz-audio.sfx, breed-media.all
+ * and solver-media.all. Placeholder rows (scene-media.all today: zip
  * built, upload pending) join the queue automatically once
- * published with a checksum.
+ * published with a checksum; until then they never queue or boost.
  */
 
 /** User setting: when may packs download themselves? Default Wi-Fi only. */
@@ -102,16 +102,17 @@ object AutoDownloadPlanner {
 
     /**
      * Front-tier order once published: health, then woofz-media,
-     * then solver-media (0.35 MB — after woofz-media by design, so
-     * command/programme art lights up first; still ahead of the
+     * then solver-media, then scene-media (1.84 MB — every lesson/
+     * article/command/shelf/hero slot at once, still ahead of the
      * breed tier and every video pack), then any future tiny image
-     * pack smallest-first. solver-media.all is a placeholder today,
+     * pack smallest-first. scene-media.all is a placeholder today,
      * so it is filtered out above until its upload lands.
      */
     private val IMAGE_FRONT_ORDER = listOf(
         PackImagePaths.HEALTH_PACK_ID,
         PackImagePaths.WOOFZ_PACK_ID,
-        PackImagePaths.SOLVER_PACK_ID
+        PackImagePaths.SOLVER_PACK_ID,
+        PackImagePaths.SCENE_PACK_ID
     )
 
     fun imageFrontPackIds(entries: List<PackManifestEntry>): List<String> =
@@ -155,7 +156,7 @@ object AutoDownloadPlanner {
 
     /**
      * May a visible slot boost this pack? Only a published pack can
-     * queue; boosting a placeholder (solver-media.all before upload)
+     * queue; boosting a placeholder (scene-media.all before upload)
      * must be a no-op, never a queue rebuild chasing a 404.
      */
     fun isBoostable(entry: PackManifestEntry?): Boolean =

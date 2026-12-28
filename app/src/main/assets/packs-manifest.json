@@ -1012,6 +1012,22 @@
    "sha256": "a588ccd85094eea4f69a9ec2593a4fbe0deea558d3e5224705f04434e799380a"
   },
   {
+   "id": "scene-media.all",
+   "name": "Scene illustrations",
+   "contentType": "scene_media",
+   "source": "pawcoach",
+   "itemCount": "190 WebP: 80 lesson + 32 article covers (mapped 1107 lessons/122 articles/88 programmes), 22 command covers, 20 category shelves/reading, 36 heroes/spots",
+   "locales": "shared",
+   "mediaTypes": "webp",
+   "estSizeMb": 1.84,
+   "delivery": "cdn-one-time",
+   "freeOrPremium": "free",
+   "priority": "P0",
+   "status": "placeholder - zip built, upload pending",
+   "version": "0.1.0-placeholder",
+   "sha256": ""
+  },
+  {
    "id": "breed-media.all",
    "name": "Breed photos",
    "contentType": "breed_media",

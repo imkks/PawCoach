@@ -58,7 +58,6 @@ import com.krish.pawcoach.platform.AutoDownloads
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.NavStack
 import com.krish.pawcoach.ui.Tab
-import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
@@ -77,6 +76,7 @@ import com.krish.pawcoach.ui.screens.TodayScreen
 import com.krish.pawcoach.ui.screens.ToolsScreen
 import com.krish.pawcoach.ui.screens.TrainScreen
 import com.krish.pawcoach.ui.screens.WalkScreen
+import com.krish.pawcoach.ui.components.ScenePackImage
 import com.krish.pawcoach.ui.theme.LocalPawTokens
 import com.krish.pawcoach.ui.theme.PawIcons
 import com.krish.pawcoach.ui.theme.PawRadius
@@ -240,7 +240,7 @@ private fun Splash() {
             modifier = Modifier.padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            DogIllustration(modifier = Modifier.size(176.dp), seed = 0, happy = true)
+            ScenePackImage(sceneKey = "today_hero_dachshund", modifier = Modifier.size(176.dp), seed = 0, happy = true, boostOnMissing = false)
             Spacer(Modifier.height(16.dp))
             Text(
                 "PawCoach",

@@ -63,6 +63,7 @@ import com.krish.pawcoach.data.Exams
 import com.krish.pawcoach.data.CurriculumPath
 import com.krish.pawcoach.data.PlaceholderLessons
 import com.krish.pawcoach.data.Programme
+import com.krish.pawcoach.data.SceneMedia
 import com.krish.pawcoach.data.Solver
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.DogAvatar
@@ -78,6 +79,7 @@ import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
+import com.krish.pawcoach.ui.components.ScenePackImage
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SectionTitle
 import com.krish.pawcoach.ui.theme.PawSpacing
@@ -505,6 +507,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     title = "Puppy & new dog",
                     count = curated.puppy.size + 1,
                     open = openLibrary == "puppy",
+                    sceneKey = "puppy_training_aussie",
                     onClick = { toggleLibrary("puppy") }
                 )
                 if (openLibrary == "puppy") {
@@ -513,6 +516,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             icon = PawIconName.Calendar,
                             title = "Puppy calendar",
                             meta = "",
+                            sceneKey = "puppy_chihuahua",
                             onClick = { nav(Route.PuppyCalendar) }
                         )
                         val shown = if (showAllInLibrary) curated.puppy
@@ -548,6 +552,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         title = group,
                         count = programmes.size,
                         open = openLibrary == key,
+                        sceneKey = SceneMedia.deeperKey(group),
                         onClick = { toggleLibrary(key) }
                     )
                     if (openLibrary == key) {
@@ -584,13 +589,46 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     title = "Reading",
                     count = curated.reading.size,
                     open = openLibrary == "reading",
+                    sceneKey = "reading-essential",
                     onClick = { toggleLibrary("reading") }
                 )
                 if (openLibrary == "reading") {
                     val shown = if (showAllInLibrary) curated.reading
                     else curated.reading.take(GROUP_CAP)
                     Column(modifier = Modifier.padding(start = PawSpacing.lg)) {
-                        shown.forEach { article ->
+                        shown.forEachIndexed { index, article ->
+                            // Reading category header (scene art per
+                            // category); list is category-sorted.
+                            if (index == 0 ||
+                                shown[index - 1].category != article.category
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(
+                                        top = PawSpacing.sm, bottom = 4.dp
+                                    )
+                                ) {
+                                    SceneMedia.readingKey(article.category)
+                                        ?.let { key ->
+                                            ScenePackImage(
+                                                sceneKey = key,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(36.dp)
+                                                    .clip(RoundedCornerShape(9.dp)),
+                                                boostOnMissing = false,
+                                                quietFallback = true
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                        }
+                                    Text(
+                                        text = article.category,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme
+                                            .onSurfaceVariant
+                                    )
+                                }
+                            }
                             ArticleRow(
                                 article = article,
                                 isFavourite = article.id in favourites,
@@ -618,6 +656,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     title = "Breeds",
                     count = curated.breeds.size,
                     open = openLibrary == "breeds",
+                    sceneKey = "breed_samoyed",
                     onClick = { toggleLibrary("breeds") }
                 )
                 if (openLibrary == "breeds") {
@@ -652,6 +691,7 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     icon = PawIconName.Star,
                     title = "Games",
                     meta = "3",
+                    sceneKey = "reading-games",
                     onClick = { nav(Route.Games) }
                 )
             }
@@ -1069,6 +1109,17 @@ private fun intentGroup(programme: Programme): String {
 @Composable
 private fun ShelfHeader(title: String, meta: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // Category shelf art (scene-media.all); quiet paw until upload.
+        SceneMedia.shelfKey(title)?.let { key ->
+            ScenePackImage(
+                sceneKey = key,
+                contentDescription = null,
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
+                boostOnMissing = false,
+                quietFallback = true
+            )
+            Spacer(Modifier.width(12.dp))
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -1103,7 +1154,13 @@ private fun ExpandToggle(expanded: Boolean, moreLabel: String, onToggle: () -> U
 
 /** Category shelf row: name + count, opens in place. */
 @Composable
-private fun CategoryRow(title: String, count: Int, open: Boolean, onClick: () -> Unit) {
+private fun CategoryRow(
+    title: String,
+    count: Int,
+    open: Boolean,
+    sceneKey: String? = null,
+    onClick: () -> Unit
+) {
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1116,6 +1173,17 @@ private fun CategoryRow(title: String, count: Int, open: Boolean, onClick: () ->
                     contentDescription = "$title, $count" + if (open) ", open" else ""
                 }
         ) {
+            if (sceneKey != null) {
+                ScenePackImage(
+                    sceneKey = sceneKey,
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                    boostOnMissing = false,
+                    quietFallback = true
+                )
+                Spacer(Modifier.width(12.dp))
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -1146,6 +1214,7 @@ private fun LinkRow(
     icon: PawIconName,
     title: String,
     meta: String,
+    sceneKey: String? = null,
     onClick: () -> Unit
 ) {
     Column {
@@ -1157,11 +1226,22 @@ private fun LinkRow(
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(vertical = 8.dp)
         ) {
-            PawIcon(
-                icon,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (sceneKey != null) {
+                ScenePackImage(
+                    sceneKey = sceneKey,
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                    boostOnMissing = false,
+                    quietFallback = true
+                )
+            } else {
+                PawIcon(
+                    icon,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Text(
                 text = title,

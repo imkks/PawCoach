@@ -185,10 +185,11 @@ internal fun CommandHowToDialog(
         title = { Text(command.name) },
         text = {
             Column {
-                // The 512px command cover (48 published); screens-only
-                // commands have none, so no empty slot for them.
+                // The 512px command cover: 48 published in woofz-media,
+                // the 22 screens-only commands from scene-media.all
+                // (Canvas fallback until that pack uploads).
                 // Boost: the owner opened this command now.
-                if (MediaWiring.hasPublishedCommandMedia(command.id)) {
+                if (MediaWiring.hasCommandMedia(command.id)) {
                     CommandPackImage(
                         commandId = command.id,
                         icon = false,

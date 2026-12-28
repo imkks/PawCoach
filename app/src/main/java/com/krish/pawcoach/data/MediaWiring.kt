@@ -11,12 +11,12 @@ package com.krish.pawcoach.data
  * covers, 20 certificate covers+thumbs), `breed-media.all` (815
  * breeds, adult + puppy photos) and `woofz-audio.sfx`.
  * `solver-media.all` (23 solver + 6 empty-state illustrations) is
- * built but upload-pending: its slots are wired now and show the
- * Canvas fallback until the pack publishes, then light up with no
- * call-site change. Everything else with no pack behind it (Woofz
- * lesson media) must never promise media that cannot arrive; a
- * Woofz lesson slot shows its programme cover instead
- * ([coverForLesson]).
+ * published. `scene-media.all` (190 own illustrations: mapped
+ * lesson/article/programme covers, the 22 screens-only command
+ * covers, category shelves, heroes/spots — see [SceneMedia]) is
+ * built but upload-pending: its slots resolve scene-first and show
+ * the published-pack/Canvas fallback until it publishes, then
+ * light up with no call-site change.
  */
 object MediaWiring {
 
@@ -204,6 +204,11 @@ object MediaWiring {
     fun hasPublishedCommandMedia(commandId: String): Boolean =
         commandId in publishedCommandIds
 
+    /** True when this command has any cover: woofz 48 or scene 22 = 70. */
+    fun hasCommandMedia(commandId: String): Boolean =
+        hasPublishedCommandMedia(commandId) ||
+            SceneMedia.hasCommandCover(commandId)
+
     /** True when this article's cover/thumb is published (health or certificate). */
     fun hasPublishedArticleMedia(articleId: String): Boolean =
         PackImagePaths.packIdForArticle(articleId) != null
@@ -238,7 +243,9 @@ object MediaWiring {
 
     enum class SearchMediaKind {
         LESSON_COVER, ARTICLE_THUMB, PROGRAMME_COVER, COMMAND_ICON,
-        BREED_PHOTO, SOLVER_IMAGE
+        BREED_PHOTO, SOLVER_IMAGE,
+        /** Mapped scene cover (scene-media.all, upload pending). */
+        SCENE_COVER
     }
 
     /** True when this id is a breed the breed-media.all pack carries. */
@@ -254,13 +261,16 @@ object MediaWiring {
     )
 
     /**
-     * Cover a lesson slot may show: the lesson's own cover for GoDog
-     * lessons, its programme cover for Woofz lessons (the lesson
-     * media itself is in no published pack), or null when neither
-     * exists (orphan buckets). One rule for Today hero, Session
+     * Cover a lesson slot may show: its mapped scene cover (all
+     * 1,107 lessons, orphan buckets included; the image wrapper
+     * falls back to the published GoDog/programme cover, then
+     * Canvas, until scene-media.all publishes), else the published
+     * rule for an unmapped id. One rule for Today hero, Session
      * intro/next, solver linked lessons, urgent cells and search.
      */
     fun coverForLesson(lessonId: String, programmeId: String?): SearchMedia? = when {
+        SceneMedia.lessonCoverKey(lessonId) != null ->
+            SearchMedia(SearchMediaKind.SCENE_COVER, lessonId, programmeId)
         programmeId.isNullOrBlank() -> null
         hasPublishedLessonMedia(programmeId) ->
             SearchMedia(SearchMediaKind.LESSON_COVER, lessonId, programmeId)
@@ -271,8 +281,9 @@ object MediaWiring {
 
     /**
      * Media for one search result, or null for the quiet fallback.
-     * Solver rows resolve to solver-media.all (placeholder today:
-     * Canvas fallback until upload). [programmeId] is the lesson's
+     * Lesson/article/programme/command rows resolve to their mapped
+     * scene cover first (Canvas/published fallback until
+     * scene-media.all publishes). [programmeId] is the lesson's
      * programme; [coverLessonId] is a programme's first lesson.
      */
     fun searchMedia(
@@ -283,10 +294,14 @@ object MediaWiring {
     ): SearchMedia? = when (kind.trim().lowercase()) {
         "lesson" -> coverForLesson(id, programmeId)
         "article" ->
-            if (hasPublishedArticleMedia(id)) {
+            if (SceneMedia.articleCoverKey(id) != null ||
+                hasPublishedArticleMedia(id)
+            ) {
                 SearchMedia(SearchMediaKind.ARTICLE_THUMB, id)
             } else null
         "programme" -> when {
+            SceneMedia.programmeCoverKey(id) != null ->
+                SearchMedia(SearchMediaKind.PROGRAMME_COVER, id, id)
             hasPublishedLessonMedia(id) -> {
                 val cover = coverLessonId?.takeIf { it.isNotBlank() }
                     ?: programmeCoverLessonId(id, listOfNotNull(coverLessonId))
@@ -298,7 +313,7 @@ object MediaWiring {
             else -> null
         }
         "command" ->
-            if (hasPublishedCommandMedia(id)) {
+            if (hasCommandMedia(id)) {
                 SearchMedia(SearchMediaKind.COMMAND_ICON, id)
             } else null
         "breed" ->

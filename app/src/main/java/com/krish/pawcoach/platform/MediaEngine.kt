@@ -451,6 +451,28 @@ class MediaEngine {
             packId
         )
 
+        /** Scene illustration from scene-media.all (`scene/<key>.webp`). */
+        fun resolveSceneImage(
+            context: Context,
+            key: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.SCENE_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.sceneImage(key),
+            packId
+        )
+
+        /** Scene command cover (`scene/commands/<id>.webp`, the 22). */
+        fun resolveSceneCommandImage(
+            context: Context,
+            commandId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.SCENE_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.sceneCommandImage(commandId),
+            packId
+        )
+
         /**
          * First existing file among [relativeCandidates] in [packId]'s
          * pack (or any installed pack). Exact path first, then a

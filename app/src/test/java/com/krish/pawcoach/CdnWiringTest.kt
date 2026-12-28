@@ -21,10 +21,11 @@ import org.junit.Test
  * 40 GoDog lesson covers/videos, 20 health article covers/thumbs,
  * 3 health topic icons, 9 GoDog programmes reusing first-lesson
  * covers, 75 Woofz programme/plan covers, 48 command covers/icons,
- * 815 breed adult+puppy photos. Woofz lessons show their programme
- * cover; orphan-bucket lessons and screens-only commands resolve
- * to NO media (quiet/animated fallback), never to a pack path that
- * cannot exist.
+ * 815 breed adult+puppy photos. Scene media (scene-media.all,
+ * upload pending) adds a mapped cover for every lesson/article/
+ * programme and the 22 screens-only commands: slots resolve
+ * scene-first with published/Canvas fallback until it publishes
+ * (see SceneMediaTest).
  */
 class CdnWiringTest {
 
@@ -124,7 +125,7 @@ class CdnWiringTest {
     }
 
     @Test
-    fun searchRowsCarryMediaOnlyWherePublished() {
+    fun searchRowsCarrySceneOrPublishedMedia() {
         val items = SearchV2.index(pack).items
         fun mediaOf(type: SearchItemType) = items
             .filter { it.type == type }
@@ -137,34 +138,23 @@ class CdnWiringTest {
                 )
             }
 
-        // 40 GoDog lessons show their own cover; 303 Woofz lessons
-        // show their programme cover; 764 orphan-bucket lessons have
-        // no cover anywhere and stay quiet.
+        // Every indexed lesson resolves its mapped scene cover
+        // (orphan buckets included); published covers are the
+        // fallback inside the image wrapper until upload.
         val lessonMedia = mediaOf(SearchItemType.LESSON)
-        assertEquals(343, lessonMedia.size)
-        assertEquals(
-            40,
-            lessonMedia.count {
-                it.kind == MediaWiring.SearchMediaKind.LESSON_COVER &&
-                    it.programmeId!!.startsWith("gd-prog-")
-            }
-        )
-        assertEquals(
-            303,
-            lessonMedia.count {
-                it.kind == MediaWiring.SearchMediaKind.PROGRAMME_COVER &&
-                    it.mediaId == it.programmeId &&
-                    MediaWiring.hasPublishedWoofzProgrammeCover(it.mediaId)
+        assertEquals(1107, lessonMedia.size)
+        assertTrue(
+            lessonMedia.all {
+                it.kind == MediaWiring.SearchMediaKind.SCENE_COVER
             }
         )
 
         val articleMedia = mediaOf(SearchItemType.ARTICLE)
-        // SearchV2 indexes the 20 health articles (wz-cert-* are excluded from search).
-        assertEquals(20, articleMedia.size)
+        // 98 indexed articles (wz-cert-* excluded), all scene-mapped.
+        assertEquals(98, articleMedia.size)
         assertTrue(
             articleMedia.all {
-                it.kind == MediaWiring.SearchMediaKind.ARTICLE_THUMB &&
-                    it.mediaId.startsWith("gd-health-")
+                it.kind == MediaWiring.SearchMediaKind.ARTICLE_THUMB
             }
         )
 
@@ -176,10 +166,9 @@ class CdnWiringTest {
             }
         )
 
-        // 48 commands resolve via woofz-media.all (22 screens-only
-        // have no file); breeds resolve to breed-media.all;
-        // all 23 solvers resolve to solver-media.all (placeholder
-        // until upload: Canvas fallback, no queue/boost).
+        // 70 commands resolve: 48 via woofz-media.all, 22 screens-only
+        // via scene-media.all; breeds resolve to breed-media.all;
+        // all 23 solvers resolve to solver-media.all.
         assertEquals(815, items.count { it.type == SearchItemType.BREED })
         val breedMedia = mediaOf(SearchItemType.BREED)
         assertEquals(815, breedMedia.size)
@@ -193,7 +182,7 @@ class CdnWiringTest {
             }
         )
         assertEquals(PackImagePaths.BREED_PACK_ID, "breed-media.all")
-        assertEquals(48, mediaOf(SearchItemType.COMMAND).size)
+        assertEquals(70, mediaOf(SearchItemType.COMMAND).size)
         val solverMedia = mediaOf(SearchItemType.SOLVER)
         assertEquals(23, solverMedia.size)
         assertTrue(
@@ -241,7 +230,7 @@ class CdnWiringTest {
     }
 
     @Test
-    fun coverForLessonPicksLessonThenProgrammeThenNothing() {
+    fun coverForLessonPicksSceneCoverForEveryLesson() {
         val godog = pack.lessons.first { it.programmeId.startsWith("gd-prog-") }
         val woofz = pack.lessons.first {
             it.programmeId.startsWith("wz-prog-") &&
@@ -252,19 +241,18 @@ class CdnWiringTest {
             it.programmeId == "wz-prog-orphan-training" ||
                 it.programmeId == "wz-prog-orphan-plan"
         }
-        assertEquals(
-            MediaWiring.SearchMediaKind.LESSON_COVER,
-            MediaWiring.coverForLesson(godog.id, godog.programmeId)?.kind
-        )
-        val programmeCover =
-            MediaWiring.coverForLesson(woofz.id, woofz.programmeId)
-        assertEquals(
-            MediaWiring.SearchMediaKind.PROGRAMME_COVER, programmeCover?.kind
-        )
-        assertEquals(woofz.programmeId, programmeCover?.mediaId)
-        assertNull(MediaWiring.coverForLesson(orphan.id, orphan.programmeId))
-        assertNull(MediaWiring.coverForLesson(woofz.id, null))
-        assertNull(MediaWiring.coverForLesson(woofz.id, ""))
+        for (lesson in listOf(godog, woofz, orphan)) {
+            val cover = MediaWiring.coverForLesson(
+                lesson.id, lesson.programmeId
+            )
+            assertEquals(
+                MediaWiring.SearchMediaKind.SCENE_COVER, cover?.kind
+            )
+            assertEquals(lesson.id, cover?.mediaId)
+        }
+        // Unmapped ids still resolve to no media, never a dead path.
+        assertNull(MediaWiring.coverForLesson("no-such-lesson", null))
+        assertNull(MediaWiring.coverForLesson("no-such-lesson", ""))
     }
 
     @Test

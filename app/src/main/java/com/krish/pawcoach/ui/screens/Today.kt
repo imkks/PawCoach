@@ -56,7 +56,6 @@ import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
 import com.krish.pawcoach.ui.art.ArtContext
-import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.DogMood
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
@@ -64,6 +63,7 @@ import com.krish.pawcoach.ui.art.StreakFlame
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.LessonOrProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.OwnDogBreedAvatar
+import com.krish.pawcoach.ui.components.ScenePackImage
 import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.theme.LocalPawTokens
@@ -113,7 +113,11 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 .padding(20.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            DogIllustration(modifier = Modifier.size(144.dp), seed = 1, mood = DogMood.Joyful, context = ArtContext.Profile)
+            ScenePackImage(
+                sceneKey = "today_hero_golden",
+                modifier = Modifier.size(144.dp),
+                seed = 1, mood = DogMood.Joyful, context = ArtContext.Profile
+            )
             Spacer(Modifier.height(16.dp))
             EmptyState(
                 title = "Meet your dog",
@@ -802,7 +806,12 @@ private fun LoadingState() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        DogIllustration(modifier = Modifier.size(144.dp), seed = 1, mood = DogMood.Joyful, context = ArtContext.Profile)
+        ScenePackImage(
+            sceneKey = "today_hero_border_collie",
+            modifier = Modifier.size(144.dp),
+            seed = 1, mood = DogMood.Joyful, context = ArtContext.Profile,
+            boostOnMissing = false
+        )
         Spacer(Modifier.height(16.dp))
         CircularProgressIndicator()
     }

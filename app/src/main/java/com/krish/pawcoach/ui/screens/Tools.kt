@@ -73,6 +73,7 @@ import com.krish.pawcoach.ui.components.ChipPill
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ProgressRing
+import com.krish.pawcoach.ui.components.ScenePackImage
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
 import com.krish.pawcoach.ui.components.SectionTitle
@@ -125,7 +126,7 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         // ---- clicker: big quiet button + counter -----------------------------
         item {
             Column {
-                SectionTitle(title = "Clicker")
+                SectionTitle(title = "Clicker", sceneKey = "tool_clicker_beagle")
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "Click, treat.",
@@ -174,19 +175,25 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     .clickable { nav(Route.Walk) }
                     .padding(vertical = 8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    PawIcon(
-                        name = PawIconName.Walk,
-                        modifier = Modifier.size(30.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
+                ScenePackImage(
+                    sceneKey = "tool_walk_harness_shiba",
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp).clip(CircleShape),
+                    boostOnMissing = false,
+                    fallback = { slotModifier ->
+                        Box(
+                            modifier = slotModifier
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PawIcon(
+                                name = PawIconName.Walk,
+                                modifier = Modifier.size(30.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                )
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -221,7 +228,7 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         // ---- whistle ----------------------------------------------------------
         item {
             Column {
-                SectionTitle(title = "Whistle")
+                SectionTitle(title = "Whistle", sceneKey = "tool_whistle_husky")
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "Hold.",
@@ -309,7 +316,7 @@ fun ToolsScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         // ---- soothing sound ------------------------------------------------------
         item {
             Column {
-                SectionTitle(title = "Settle")
+                SectionTitle(title = "Settle", sceneKey = "breed_bulldog_sleep")
                 Spacer(Modifier.height(14.dp))
                 if (soothingPlaying) {
                     SecondaryButton(
@@ -562,9 +569,17 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center
                         ) {
-                            CelebrationBurst(
-                                trigger = finished.seconds + finished.distanceMeters,
-                                modifier = Modifier.size(120.dp)
+                            ScenePackImage(
+                                sceneKey = "walk_route_dalmatian",
+                                contentDescription = null,
+                                modifier = Modifier.size(120.dp),
+                                fallback = { slotModifier ->
+                                    CelebrationBurst(
+                                        trigger = finished.seconds +
+                                            finished.distanceMeters,
+                                        modifier = slotModifier
+                                    )
+                                }
                             )
                         }
                         Text(
@@ -611,19 +626,24 @@ fun WalkScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                 item {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                PawIcon(
-                                    name = PawIconName.Walk,
-                                    modifier = Modifier.size(40.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
+                            ScenePackImage(
+                                sceneKey = "walk_tracker_pug",
+                                contentDescription = null,
+                                modifier = Modifier.size(72.dp).clip(CircleShape),
+                                fallback = { slotModifier ->
+                                    Box(
+                                        modifier = slotModifier
+                                            .background(MaterialTheme.colorScheme.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        PawIcon(
+                                            name = PawIconName.Walk,
+                                            modifier = Modifier.size(40.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    }
+                                }
+                            )
                             Spacer(Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(

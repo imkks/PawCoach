@@ -1018,14 +1018,14 @@
    "source": "woofz",
    "itemCount": "815 breeds puppy+adult",
    "locales": "all",
-   "mediaTypes": "images",
-   "estSizeMb": null,
+   "mediaTypes": "webp",
+   "estSizeMb": 20.33,
    "delivery": "cdn-one-time",
    "freeOrPremium": "free",
    "priority": "P1",
-   "status": "placeholder - counts/sizes finalize at export inventory",
-   "version": "0.1.0-placeholder",
-   "sha256": ""
+   "status": "published on Cloudflare R2",
+   "version": "1.0.0",
+   "sha256": "f4ff2769f9e72cb2c7b9766b41bfab06b7f908d8cf75aad53653f759ca62eca4"
   },
   {
    "id": "lang.de",

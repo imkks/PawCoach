@@ -89,6 +89,8 @@ import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.LessonCoverPackImage
+import com.krish.pawcoach.ui.components.LessonOrProgrammeCoverPackImage
+import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.StepPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
@@ -554,7 +556,22 @@ private fun StepPage(
     ) {
         // One bright moment: step photo when its pack has landed,
         // designed fallback until then; swaps in live, never blank.
-        StepPackImage(
+        // Session intro (first step) for a Woofz lesson: no step
+        // media exists, so the programme cover is the hero instead
+        // of a motif dog; later steps keep the step slot.
+        if (stepIndex == 0 &&
+            !MediaWiring.hasPublishedLessonMedia(lesson.programmeId) &&
+            MediaWiring.coverForLesson(lessonId, lesson.programmeId) != null
+        ) {
+            LessonOrProgrammeCoverPackImage(
+                lessonId = lessonId,
+                programmeId = lesson.programmeId,
+                contentDescription = lesson.title,
+                title = lesson.title,
+                modifier = Modifier.fillMaxWidth().height(220.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
+        } else StepPackImage(
             lessonId = lessonId,
             stepNumber = stepIndex + 1,
             programmeId = lesson.programmeId,
@@ -798,6 +815,11 @@ private fun CelebrationScreen(
             )
             Spacer(Modifier.height(32.dp))
             if (nextLesson != null) {
+                NextCoverThumb(
+                    lessonId = nextLesson.id,
+                    programmeId = nextLesson.programmeId,
+                    title = nextLesson.title
+                )
                 PrimaryButton(
                     text = "Next: ${nextLesson.title}",
                     modifier = Modifier.fillMaxWidth(),
@@ -813,6 +835,16 @@ private fun CelebrationScreen(
             } else if (nextCourse != null) {
                 val nextCourseTitle = CourseGuide.programme(nextCourse.id)
                     ?.ownerTitle?.ifBlank { null } ?: nextCourse.title
+                ProgrammeCoverPackImage(
+                    programmeId = nextCourse.id,
+                    lessonIds = nextCourse.lessonIds,
+                    contentDescription = null,
+                    title = nextCourseTitle,
+                    boostOnMissing = false,
+                    modifier = Modifier.size(56.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+                Spacer(Modifier.height(12.dp))
                 // ADDED (PawCoach) hand-off copy.
                 PrimaryButton(
                     text = "Next course: $nextCourseTitle",
@@ -839,6 +871,21 @@ private fun CelebrationScreen(
         }
         CelebrationBurst(trigger = burst, modifier = Modifier.fillMaxSize())
     }
+}
+
+/** Next-door cover thumb above a Next button; nothing when no cover. */
+@Composable
+private fun NextCoverThumb(lessonId: String, programmeId: String, title: String) {
+    if (MediaWiring.coverForLesson(lessonId, programmeId) == null) return
+    LessonOrProgrammeCoverPackImage(
+        lessonId = lessonId,
+        programmeId = programmeId,
+        contentDescription = null,
+        title = title,
+        boostOnMissing = false,
+        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+    )
+    Spacer(Modifier.height(12.dp))
 }
 
 /**
@@ -868,12 +915,24 @@ private fun PlaceholderLessonScreen(
             onBack = back
         )
         Spacer(Modifier.height(24.dp))
-        DogIllustration(
-            modifier = Modifier.size(120.dp).alpha(0.55f),
-            seed = artSeedFor(lesson.id),
-            context = ArtContext.Lesson,
-            title = lesson.title
-        )
+        if (MediaWiring.coverForLesson(lesson.id, lesson.programmeId) != null) {
+            LessonOrProgrammeCoverPackImage(
+                lessonId = lesson.id,
+                programmeId = lesson.programmeId,
+                contentDescription = null,
+                title = lesson.title,
+                boostOnMissing = false,
+                modifier = Modifier.size(120.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
+        } else {
+            DogIllustration(
+                modifier = Modifier.size(120.dp).alpha(0.55f),
+                seed = artSeedFor(lesson.id),
+                context = ArtContext.Lesson,
+                title = lesson.title
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Text(
             text = lesson.title,
@@ -885,6 +944,11 @@ private fun PlaceholderLessonScreen(
         ChunkedBody(PlaceholderLessons.notReadyNote(lesson))
         Spacer(Modifier.height(32.dp))
         if (nextLesson != null) {
+            NextCoverThumb(
+                lessonId = nextLesson.id,
+                programmeId = nextLesson.programmeId,
+                title = nextLesson.title
+            )
             PrimaryButton(
                 text = "Next ready: ${nextLesson.title}",
                 modifier = Modifier.fillMaxWidth(),

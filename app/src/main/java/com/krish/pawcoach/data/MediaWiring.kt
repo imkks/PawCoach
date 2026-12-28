@@ -4,18 +4,19 @@ package com.krish.pawcoach.data
  * Which published CDN media a UI slot may show (Lane 3, CDN wiring).
  * Pure Kotlin/JVM so the counts are unit-testable against core-pack.
  *
- * Published today (CDN-AUDIT.md, verified 2026-12-27/28): the 9 GoDog
- * course packs (`gd-video.*`: 40 lesson covers + videos + 131 step
- * images), `health-media.all` (20 article covers/thumbs + 3 topic
- * icons) and `woofz-media.all` (command/programme/certificate art).
- * Breed slots resolve through [PackImagePaths.breedImage] against
- * `breed-media.all` (815 breeds, adult+puppy; zip built 2026-12-28,
- * upload pending, manifest still placeholder) so publishing that one
- * pack lights up detail, picker, cards, favourites and search rows
- * with no call-site change; until then they keep the designed
- * fallback and boost no-ops. Everything else with no pack behind it
- * (solvers, Woofz lessons) must never promise media that cannot
- * arrive.
+ * Published (packs-manifest.json, version 1.0.0): the 9 GoDog course
+ * packs (`gd-video.*`: 40 lesson covers + videos + 131 step images),
+ * `health-media.all` (20 article covers/thumbs + 3 topic icons),
+ * `woofz-media.all` (48 command covers+icons, 75 programme/plan
+ * covers, 20 certificate covers+thumbs), `breed-media.all` (815
+ * breeds, adult + puppy photos) and `woofz-audio.sfx`.
+ * `solver-media.all` (23 solver + 6 empty-state illustrations) is
+ * built but upload-pending: its slots are wired now and show the
+ * Canvas fallback until the pack publishes, then light up with no
+ * call-site change. Everything else with no pack behind it (Woofz
+ * lesson media) must never promise media that cannot arrive; a
+ * Woofz lesson slot shows its programme cover instead
+ * ([coverForLesson]).
  */
 object MediaWiring {
 
@@ -33,7 +34,7 @@ object MediaWiring {
 
     /**
      * First-lesson cover for a programme, or null when no published
-     * pack carries one (every Woofz programme today). GoDog programmes
+     * pack carries one (every Woofz programme). GoDog programmes
      * reuse their first lesson's cover — there is no programme art.
      */
     fun programmeCoverLessonId(
@@ -47,13 +48,161 @@ object MediaWiring {
     fun hasPublishedLessonMedia(programmeId: String): Boolean =
         AutoDownloadPlanner.packIdForProgramme(programmeId) != null
 
-    /** True when this programme/plan has a direct cover in woofz-media.all. */
+    /**
+     * Orphan bucket programmes: the only wz-prog-* with no cover in
+     * woofz-media.all (48 covers for the other 48 wz-prog-*).
+     */
+    private val coverlessWoofzProgrammeIds = setOf(
+        "wz-prog-orphan-training",
+        "wz-prog-orphan-plan"
+    )
+
+    /**
+     * True when this programme/plan has a direct cover in
+     * woofz-media.all. Exact for wz-prog-* (all but the 2 orphan
+     * buckets). wz-plan-* is prefix-wide: 27 of 29 plans have covers
+     * and core-pack carries no field naming the 2 without, so those
+     * 2 keep the designed fallback (never a broken slot).
+     */
     fun hasPublishedWoofzProgrammeCover(programmeId: String): Boolean =
-        programmeId.startsWith("wz-prog-") || programmeId.startsWith("wz-plan-")
+        (programmeId.startsWith("wz-prog-") &&
+            programmeId !in coverlessWoofzProgrammeIds) ||
+            programmeId.startsWith("wz-plan-")
+
+    /**
+     * The 48 commands with a cover+icon in woofz-media.all. The
+     * other 22 core-pack commands are `screens_only` in the source
+     * (no image_url/icon_url, hence no file in the pack); naming the
+     * exact set stops their slots reserving space for media that
+     * cannot arrive. Regenerate from core-pack commands where
+     * sourceType != "screens_only" if the pack is rebuilt.
+     */
+    val publishedCommandIds: Set<String> = setOf(
+        "wz-cmd-01c1b1a5-3610-4d02-a153-7b68d76163e1",
+        "wz-cmd-08942c86-a31c-4174-9032-984c3455a811",
+        "wz-cmd-0c3b965f-43d7-412d-9699-9c5045e63dad",
+        "wz-cmd-0cc08de8-1cb9-40fa-83aa-998e0c1ce288",
+        "wz-cmd-114cd421-5048-4dfb-9b4c-5d2bbe228238",
+        "wz-cmd-130b5fc9-d4eb-4a37-bb05-b37adc624fc5",
+        "wz-cmd-179ae040-f072-4c07-b7e9-efaa822c066f",
+        "wz-cmd-1f9ac119-9a42-44b5-87f8-9bad00c0ada7",
+        "wz-cmd-21a8f54c-318f-4e75-8eb5-5ac9d9fa50cd",
+        "wz-cmd-242629a4-6e34-4825-aa90-0d29395a4ad6",
+        "wz-cmd-26c1af6a-2b47-4bce-a649-069955ae2c99",
+        "wz-cmd-2a8eb233-34e8-482e-b0bb-42f1981ac110",
+        "wz-cmd-3156adb1-4104-41d1-bdfd-eac4c6fcabd7",
+        "wz-cmd-45b228e3-142b-4439-8ab0-1f8ba156eb43",
+        "wz-cmd-46245dbb-c130-41a2-9713-aa4c93ae6a67",
+        "wz-cmd-549dce1a-5801-4196-82cc-4cc092a24784",
+        "wz-cmd-5893eb85-3e54-4719-99e1-dfbac251ca14",
+        "wz-cmd-64c6bf7c-d68a-4198-a3b8-5734ce82462d",
+        "wz-cmd-6d2748c2-9684-4a07-bf85-67adf7458838",
+        "wz-cmd-78a058c6-cbca-4d59-8576-c9171dbb86ca",
+        "wz-cmd-7a554be0-c349-408e-a6b5-c717e691d423",
+        "wz-cmd-7d4948b9-7182-40f1-89a9-c1a803128160",
+        "wz-cmd-7eceff68-05a0-4ac4-9da6-43e48df0d8c3",
+        "wz-cmd-7ee88ff9-55d0-4a17-8cd4-1483a05e7023",
+        "wz-cmd-83fbc594-7271-4166-8785-c61f506195df",
+        "wz-cmd-9e0d62f9-4778-450b-9741-a14d9000aff4",
+        "wz-cmd-a6205a29-5420-495c-bd73-072cf0fddfef",
+        "wz-cmd-a83cc3cc-914e-44b8-b84e-b50aff3916bf",
+        "wz-cmd-ac2b4136-a0bf-49e6-b541-f4f81148da05",
+        "wz-cmd-acab982f-f980-4ebf-9bac-33a358b7a4a3",
+        "wz-cmd-aebfce78-0b8c-46aa-95b0-cf8a6367fc7a",
+        "wz-cmd-b0a22a76-05e5-4191-ad03-c22d1af318e7",
+        "wz-cmd-c08c9576-5ca0-4bd3-9cf5-cbd2a486b010",
+        "wz-cmd-c55d6573-e7e7-4688-8645-f0aa8c6ce1de",
+        "wz-cmd-d5541571-890b-4fdb-962c-12e2e2e08601",
+        "wz-cmd-d847d9f5-52e5-4780-ab09-0ddc67c26809",
+        "wz-cmd-e0b4289a-5369-4d88-bb62-3866c39fd169",
+        "wz-cmd-e3559327-2913-4336-913e-e9a4caae8ad8",
+        "wz-cmd-e62736e8-398a-4513-8a98-8c3a4f19b658",
+        "wz-cmd-eac6609f-74eb-4110-8f24-50de1cc864ae",
+        "wz-cmd-ecfa5205-41a4-46bd-b2c1-e9462d289c80",
+        "wz-cmd-eef34d02-1434-4bb8-8ebd-99ac55fd9ad0",
+        "wz-cmd-ef9ae0fd-bda8-4321-864d-d8a4bb607c9c",
+        "wz-cmd-f3ab7a92-6461-414e-b31f-44a6cf5758ba",
+        "wz-cmd-f3cbf390-8513-4280-a69d-fdef7d12479f",
+        "wz-cmd-f49cc4f3-841c-47ac-8e58-838c2c430c3e",
+        "wz-cmd-f64101cf-5940-4419-ab8a-f43fa08f3b42",
+        "wz-cmd-feae343c-02c6-4964-a6c5-504968221f95"
+    )
+
+    /**
+     * The 23 solvers with an illustration in solver-media.all
+     * (solver/<id>.webp; zip built 2026-12-28, upload pending —
+     * slots fall back to Canvas art until it publishes). Exact set,
+     * like [publishedCommandIds]: a future solver with no file must
+     * not reserve a slot for media that cannot arrive.
+     */
+    val solverMediaIds: Set<String> = setOf(
+        "wz-solver-d7778884-4163-4866-9162-abdd602e75a1",
+        "wz-solver-00ddcbb7-12e1-452b-859c-66ca88c2d0f0",
+        "wz-solver-92d0c8b3-3c00-4a0d-a611-8ebcf98166af",
+        "wz-solver-d90763ee-b1d9-4eb1-95b3-4924f8e8a1b4",
+        "wz-solver-e2dc6e0d-131e-435d-bbde-b6f935fc59a4",
+        "wz-solver-dc65ed00-b8ee-4e11-9d41-8cba56067487",
+        "wz-solver-38de1b61-39e6-424d-b9de-d5fec715dba1",
+        "wz-solver-69dbfe21-d016-4c1d-b9cf-3a8641c0afa5",
+        "wz-solver-d64d828e-c4df-4c0d-a18b-b33d8ab79c17",
+        "wz-solver-9b0678ef-76ec-426b-bcb8-7317a32a8a54",
+        "wz-solver-911f7ed7-3c36-4749-997a-df8c030cc24f",
+        "wz-solver-f8746504-26e5-4199-9ff3-2cac99f32da3",
+        "wz-solver-59ed5636-3ae7-4586-b672-93770197b2ca",
+        "wz-solver-889179e2-de4c-4519-93b3-d574fae0bf34",
+        "wz-solver-53ab57da-d46e-45d4-8cbc-0a70937197fb",
+        "wz-solver-550c9c90-f872-4596-9196-3ae68fa25841",
+        "wz-solver-721cd7c0-935f-46ef-8dbb-b8825cc9b658",
+        "wz-solver-40d254cb-a578-4285-affc-6277bde12192",
+        "wz-solver-7db0abda-94be-44e0-8261-a38b133f18a0",
+        "wz-solver-cee3390d-a961-429e-b318-532c21eb5599",
+        "solver-biting",
+        "solver-toilet",
+        "solver-jumping"
+    )
+
+    /** True when this solver has an illustration in solver-media.all. */
+    fun hasSolverMedia(solverId: String): Boolean =
+        solverId in solverMediaIds
+
+    /**
+     * Empty-state illustration for the copy a call site already
+     * wrote, or null to keep the Canvas dog. One of
+     * [PackImagePaths.EMPTY_ASSETS]; order matters — "Course
+     * complete" is a celebration, not a miss, and pack-waiting copy
+     * ("With pack.") is offline-waiting, not no-results.
+     */
+    fun emptyAssetFor(title: String, body: String): String? {
+        val t = title.lowercase()
+        val b = body.lowercase()
+        val text = "$t. $b"
+        return when {
+            listOf("celebrat", "well done", "congrats", "complete")
+                .any { it in text } -> "celebration"
+            listOf("no dog yet", "meet your dog", "no plan yet")
+                .any { it in t } -> "no-dog-yet"
+            listOf(
+                "favourite", "favorite", "saved", "collection",
+                "moments", "tap a heart"
+            ).any { it in text } -> "no-saved"
+            listOf(
+                "offline", "waiting", "wi-fi", "wifi", "downloading",
+                "arriving", "with pack", "full pack"
+            ).any { it in text } -> "offline-waiting"
+            listOf("all done", "caught up", "nothing due", "nothing left")
+                .any { it in text } -> "all-done"
+            listOf(
+                "nothing", "not found", "no results", "try another",
+                "shorter word"
+            ).any { it in text } ||
+                t.startsWith("no ") -> "no-results"
+            else -> null
+        }
+    }
 
     /** True when this command has a cover/icon in woofz-media.all. */
     fun hasPublishedCommandMedia(commandId: String): Boolean =
-        commandId.startsWith("wz-cmd-")
+        commandId in publishedCommandIds
 
     /** True when this article's cover/thumb is published (health or certificate). */
     fun hasPublishedArticleMedia(articleId: String): Boolean =
@@ -68,8 +217,28 @@ object MediaWiring {
     fun showLessonVideoRow(programmeId: String, hasLocalVideo: Boolean): Boolean =
         hasPublishedLessonMedia(programmeId) || hasLocalVideo
 
+    /** Puppy photo for this age group? Onboarding: Puppy = under 6 months. */
+    fun breedPhotoPuppy(ageGroup: String?): Boolean =
+        ageGroup?.trim().equals("Puppy", ignoreCase = true)
+
+    /**
+     * Breed id for a dog's stored breed *name* (DogProfile has no
+     * breedId yet), or null for Mixed/Other/custom/unknown — those
+     * keep the Canvas avatar, never a wrong breed's photo.
+     */
+    fun breedIdForName(breedName: String?, breeds: List<Breed>): String? {
+        val name = breedName?.trim().orEmpty()
+        if (name.isBlank() ||
+            name.equals("Mixed breed", ignoreCase = true) ||
+            name.equals("Mixed", ignoreCase = true) ||
+            name.equals("Other", ignoreCase = true)
+        ) return null
+        return breeds.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
+    }
+
     enum class SearchMediaKind {
-        LESSON_COVER, ARTICLE_THUMB, PROGRAMME_COVER, COMMAND_ICON, BREED_PHOTO
+        LESSON_COVER, ARTICLE_THUMB, PROGRAMME_COVER, COMMAND_ICON,
+        BREED_PHOTO, SOLVER_IMAGE
     }
 
     /** True when this id is a breed the breed-media.all pack carries. */
@@ -85,12 +254,26 @@ object MediaWiring {
     )
 
     /**
-     * Media for one search result, or null for the quiet fallback
-     * (solver/Woofz-lesson rows: no pack exists). Breed rows resolve
-     * to breed-media.all like every other breed slot — fallback until
-     * that pack publishes, photo after, no search change needed.
-     * [programmeId] is the lesson's programme; [coverLessonId] is a
-     * programme's first lesson.
+     * Cover a lesson slot may show: the lesson's own cover for GoDog
+     * lessons, its programme cover for Woofz lessons (the lesson
+     * media itself is in no published pack), or null when neither
+     * exists (orphan buckets). One rule for Today hero, Session
+     * intro/next, solver linked lessons, urgent cells and search.
+     */
+    fun coverForLesson(lessonId: String, programmeId: String?): SearchMedia? = when {
+        programmeId.isNullOrBlank() -> null
+        hasPublishedLessonMedia(programmeId) ->
+            SearchMedia(SearchMediaKind.LESSON_COVER, lessonId, programmeId)
+        hasPublishedWoofzProgrammeCover(programmeId) ->
+            SearchMedia(SearchMediaKind.PROGRAMME_COVER, programmeId, programmeId)
+        else -> null
+    }
+
+    /**
+     * Media for one search result, or null for the quiet fallback.
+     * Solver rows resolve to solver-media.all (placeholder today:
+     * Canvas fallback until upload). [programmeId] is the lesson's
+     * programme; [coverLessonId] is a programme's first lesson.
      */
     fun searchMedia(
         kind: String,
@@ -98,10 +281,7 @@ object MediaWiring {
         programmeId: String? = null,
         coverLessonId: String? = null
     ): SearchMedia? = when (kind.trim().lowercase()) {
-        "lesson" ->
-            if (programmeId != null && hasPublishedLessonMedia(programmeId)) {
-                SearchMedia(SearchMediaKind.LESSON_COVER, id, programmeId)
-            } else null
+        "lesson" -> coverForLesson(id, programmeId)
         "article" ->
             if (hasPublishedArticleMedia(id)) {
                 SearchMedia(SearchMediaKind.ARTICLE_THUMB, id)
@@ -124,6 +304,10 @@ object MediaWiring {
         "breed" ->
             if (hasBreedMedia(id)) {
                 SearchMedia(SearchMediaKind.BREED_PHOTO, id)
+            } else null
+        "solver" ->
+            if (hasSolverMedia(id)) {
+                SearchMedia(SearchMediaKind.SOLVER_IMAGE, id)
             } else null
         else -> null
     }

@@ -17,11 +17,14 @@ import org.junit.Test
 
 /**
  * Lane 3 — CDN media wiring. Counts are against the real bundled
- * core-pack.json and the published packs verified in CDN-AUDIT.md:
+ * core-pack.json and the published packs (packs-manifest.json 1.0.0):
  * 40 GoDog lesson covers/videos, 20 health article covers/thumbs,
  * 3 health topic icons, 9 GoDog programmes reusing first-lesson
- * covers. Everything else must resolve to NO media (quiet/animated
- * fallback), never to a pack path that cannot exist.
+ * covers, 75 Woofz programme/plan covers, 48 command covers/icons,
+ * 815 breed adult+puppy photos. Woofz lessons show their programme
+ * cover; orphan-bucket lessons and screens-only commands resolve
+ * to NO media (quiet/animated fallback), never to a pack path that
+ * cannot exist.
  */
 class CdnWiringTest {
 
@@ -134,12 +137,24 @@ class CdnWiringTest {
                 )
             }
 
+        // 40 GoDog lessons show their own cover; 303 Woofz lessons
+        // show their programme cover; 764 orphan-bucket lessons have
+        // no cover anywhere and stay quiet.
         val lessonMedia = mediaOf(SearchItemType.LESSON)
-        assertEquals(40, lessonMedia.size)
-        assertTrue(
-            lessonMedia.all {
+        assertEquals(343, lessonMedia.size)
+        assertEquals(
+            40,
+            lessonMedia.count {
                 it.kind == MediaWiring.SearchMediaKind.LESSON_COVER &&
                     it.programmeId!!.startsWith("gd-prog-")
+            }
+        )
+        assertEquals(
+            303,
+            lessonMedia.count {
+                it.kind == MediaWiring.SearchMediaKind.PROGRAMME_COVER &&
+                    it.mediaId == it.programmeId &&
+                    MediaWiring.hasPublishedWoofzProgrammeCover(it.mediaId)
             }
         )
 
@@ -161,9 +176,10 @@ class CdnWiringTest {
             }
         )
 
-        // Commands resolve via woofz-media.all; breeds resolve to
-        // breed-media.all (fallback until that pack publishes);
-        // solvers stay quiet.
+        // 48 commands resolve via woofz-media.all (22 screens-only
+        // have no file); breeds resolve to breed-media.all;
+        // all 23 solvers resolve to solver-media.all (placeholder
+        // until upload: Canvas fallback, no queue/boost).
         assertEquals(815, items.count { it.type == SearchItemType.BREED })
         val breedMedia = mediaOf(SearchItemType.BREED)
         assertEquals(815, breedMedia.size)
@@ -177,8 +193,123 @@ class CdnWiringTest {
             }
         )
         assertEquals(PackImagePaths.BREED_PACK_ID, "breed-media.all")
-        assertEquals(70, mediaOf(SearchItemType.COMMAND).size)
-        assertEquals(0, mediaOf(SearchItemType.SOLVER).size)
+        assertEquals(48, mediaOf(SearchItemType.COMMAND).size)
+        val solverMedia = mediaOf(SearchItemType.SOLVER)
+        assertEquals(23, solverMedia.size)
+        assertTrue(
+            solverMedia.all {
+                it.kind == MediaWiring.SearchMediaKind.SOLVER_IMAGE &&
+                    PackImagePaths.solverImage(it.mediaId).first() ==
+                    "solver/${it.mediaId}.webp"
+            }
+        )
+    }
+
+    @Test
+    fun woofzProgrammeCoverGuardIsExactExceptTwoPlans() {
+        val guarded = pack.programmes.filter {
+            MediaWiring.hasPublishedWoofzProgrammeCover(it.id)
+        }
+        // 48 wz-prog covers + 29 wz-plan (27 covers; the 2 coverless
+        // plans are not named in core-pack, so they keep fallback).
+        assertEquals(77, guarded.size)
+        assertFalse(
+            MediaWiring.hasPublishedWoofzProgrammeCover("wz-prog-orphan-training")
+        )
+        assertFalse(
+            MediaWiring.hasPublishedWoofzProgrammeCover("wz-prog-orphan-plan")
+        )
+        assertFalse(MediaWiring.hasPublishedWoofzProgrammeCover("gd-prog-basic"))
+    }
+
+    @Test
+    fun commandGuardMatchesThe48PublishedCovers() {
+        assertEquals(48, MediaWiring.publishedCommandIds.size)
+        assertEquals(
+            48,
+            pack.commands.count { MediaWiring.hasPublishedCommandMedia(it.id) }
+        )
+        // Every guarded id is a real core-pack command, and vice versa
+        // the 22 unguarded are exactly the screens-only commands.
+        assertTrue(
+            MediaWiring.publishedCommandIds.all { id ->
+                pack.commands.any { it.id == id }
+            }
+        )
+        assertFalse(MediaWiring.hasPublishedCommandMedia("wz-cmd-not-real"))
+        assertFalse(MediaWiring.hasPublishedCommandMedia("cmd-sit"))
+    }
+
+    @Test
+    fun coverForLessonPicksLessonThenProgrammeThenNothing() {
+        val godog = pack.lessons.first { it.programmeId.startsWith("gd-prog-") }
+        val woofz = pack.lessons.first {
+            it.programmeId.startsWith("wz-prog-") &&
+                it.programmeId != "wz-prog-orphan-training" &&
+                it.programmeId != "wz-prog-orphan-plan"
+        }
+        val orphan = pack.lessons.first {
+            it.programmeId == "wz-prog-orphan-training" ||
+                it.programmeId == "wz-prog-orphan-plan"
+        }
+        assertEquals(
+            MediaWiring.SearchMediaKind.LESSON_COVER,
+            MediaWiring.coverForLesson(godog.id, godog.programmeId)?.kind
+        )
+        val programmeCover =
+            MediaWiring.coverForLesson(woofz.id, woofz.programmeId)
+        assertEquals(
+            MediaWiring.SearchMediaKind.PROGRAMME_COVER, programmeCover?.kind
+        )
+        assertEquals(woofz.programmeId, programmeCover?.mediaId)
+        assertNull(MediaWiring.coverForLesson(orphan.id, orphan.programmeId))
+        assertNull(MediaWiring.coverForLesson(woofz.id, null))
+        assertNull(MediaWiring.coverForLesson(woofz.id, ""))
+    }
+
+    @Test
+    fun puppyPhotoOnlyForPuppyAgeGroup() {
+        assertTrue(MediaWiring.breedPhotoPuppy("Puppy"))
+        assertTrue(MediaWiring.breedPhotoPuppy(" puppy "))
+        assertFalse(MediaWiring.breedPhotoPuppy("Young"))
+        assertFalse(MediaWiring.breedPhotoPuppy("Adult"))
+        assertFalse(MediaWiring.breedPhotoPuppy("Senior"))
+        assertFalse(MediaWiring.breedPhotoPuppy(""))
+        assertFalse(MediaWiring.breedPhotoPuppy(null))
+    }
+
+    @Test
+    fun puppyCandidatesFallBackToAdultPhoto() {
+        val puppy = PackImagePaths.breedImageCandidates("wz-breed-beagle", true)
+        assertEquals("breed/wz-breed-beagle-puppy.webp", puppy.first())
+        assertTrue(puppy.contains("breed/wz-breed-beagle-adult.webp"))
+        assertTrue(
+            puppy.indexOf("breed/wz-breed-beagle-puppy.webp") <
+                puppy.indexOf("breed/wz-breed-beagle-adult.webp")
+        )
+        val adult = PackImagePaths.breedImageCandidates("wz-breed-beagle", false)
+        assertEquals("breed/wz-breed-beagle-adult.webp", adult.first())
+        assertFalse(adult.any { it.contains("puppy") })
+    }
+
+    @Test
+    fun breedIdForNameIsExactMatchOnly() {
+        val breed = pack.breeds.first()
+        assertEquals(
+            breed.id,
+            MediaWiring.breedIdForName(breed.name, pack.breeds)
+        )
+        assertEquals(
+            breed.id,
+            MediaWiring.breedIdForName(
+                " ${breed.name.lowercase()} ", pack.breeds
+            )
+        )
+        assertNull(MediaWiring.breedIdForName("Mixed breed", pack.breeds))
+        assertNull(MediaWiring.breedIdForName("Other", pack.breeds))
+        assertNull(MediaWiring.breedIdForName("Golden x Poodle", pack.breeds))
+        assertNull(MediaWiring.breedIdForName("", pack.breeds))
+        assertNull(MediaWiring.breedIdForName(null, pack.breeds))
     }
 
     @Test

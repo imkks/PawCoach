@@ -64,6 +64,7 @@ import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.CourseGuide
 import com.krish.pawcoach.data.CurriculumPath
 import com.krish.pawcoach.data.Logic
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.PlanV2
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
@@ -74,6 +75,9 @@ import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
 import com.krish.pawcoach.ui.components.BreedPackImage
+import com.krish.pawcoach.ui.components.LessonOrProgrammeCoverPackImage
+import com.krish.pawcoach.ui.components.OwnDogBreedAvatar
+import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.ChipPill
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.PawProgressBar
@@ -305,9 +309,9 @@ fun OnboardingScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     } else {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(breedNames, key = { it }) { breedName ->
-                                // Breed photo slot (avatar until the
-                                // breed pack publishes); Mixed/Other
-                                // have no breed id and stay text-only.
+                                // Breed photo (puppy when the age
+                                // step said Puppy); Mixed/Other have
+                                // no breed id and stay text-only.
                                 val breedId = ui.content.breeds
                                     .firstOrNull { it.name == breedName }?.id
                                 ChipPill(
@@ -323,6 +327,8 @@ fun OnboardingScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                             BreedPackImage(
                                                 breedId = breedId,
                                                 breedName = breedName,
+                                                puppy = MediaWiring
+                                                    .breedPhotoPuppy(ageGroup),
                                                 boostOnMissing = false,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(28.dp)
@@ -645,7 +651,15 @@ fun PlanSummaryScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 enter = fadeIn() + slideInVertically { it / 4 }
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    DogIllustration(modifier = Modifier.size(104.dp), seed = dog.name.hashCode(), happy = true)
+                    OwnDogBreedAvatar(
+                        breedId = MediaWiring.breedIdForName(
+                            dog.breed, ui.content.breeds
+                        ),
+                        dogName = dog.name,
+                        breedName = dog.breed,
+                        puppy = MediaWiring.breedPhotoPuppy(dog.ageGroup),
+                        size = 104.dp
+                    )
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = "${dog.name}'s plan",
@@ -659,18 +673,31 @@ fun PlanSummaryScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             Spacer(Modifier.height(24.dp))
 
             if (programme != null) {
-                // Course first: title + numbers. Description/outcomes one tap deeper.
-                Text(
-                    PlanV2.displayTitle(programme.title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "${PlanV2.programmeLessons(programme, ui.content).size} lessons · ${dog.minutesPerDay} min/day",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Course first: cover + title + numbers.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProgrammeCoverPackImage(
+                        programmeId = programme.id,
+                        lessonIds = programme.lessonIds,
+                        contentDescription = null,
+                        title = programme.title,
+                        modifier = Modifier.size(88.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    )
+                    Spacer(Modifier.size(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            PlanV2.displayTitle(programme.title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "${PlanV2.programmeLessons(programme, ui.content).size} lessons · ${dog.minutesPerDay} min/day",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -704,6 +731,23 @@ fun PlanSummaryScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(width = 28.dp, height = 24.dp)
                         )
+                        val dayLesson = ui.content.lesson(day.lessonId)
+                        if (dayLesson != null &&
+                            MediaWiring.coverForLesson(
+                                dayLesson.id, dayLesson.programmeId
+                            ) != null
+                        ) {
+                            LessonOrProgrammeCoverPackImage(
+                                lessonId = dayLesson.id,
+                                programmeId = dayLesson.programmeId,
+                                contentDescription = null,
+                                title = day.focus,
+                                boostOnMissing = false,
+                                modifier = Modifier.size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                            Spacer(Modifier.size(12.dp))
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 day.focus,

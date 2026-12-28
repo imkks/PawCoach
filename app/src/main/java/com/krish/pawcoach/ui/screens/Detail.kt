@@ -89,8 +89,11 @@ import com.krish.pawcoach.ui.art.PawPrint
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.ArticlePackImage
 import com.krish.pawcoach.ui.components.BreedPackImage
-import com.krish.pawcoach.ui.components.LessonCoverPackImage
+import com.krish.pawcoach.ui.components.ChipPill
+import com.krish.pawcoach.ui.components.CommandPackImage
+import com.krish.pawcoach.ui.components.LessonOrProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
+import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
@@ -533,15 +536,18 @@ fun SolverScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Mood/motif from the solver's own title: biting and
-                    // reactivity get a calm, serious dog and a shield —
-                    // never the grinning poster dog.
-                    DogIllustration(
+                    // Solver art from solver-media.all (upload pending:
+                    // Canvas dog until it lands — mood/motif from the
+                    // solver's own title, so biting and reactivity get
+                    // a calm, serious dog and a shield, never the
+                    // grinning poster dog). Hero keeps the boost,
+                    // which no-ops while the pack is a placeholder.
+                    SolverPackImage(
+                        solverId = solver.id,
+                        title = solver.title,
                         modifier = Modifier
-                            .size(104.dp),
-                        seed = artSeedFor(solver.id),
-                        context = ArtContext.Solver,
-                        title = solver.title
+                            .size(104.dp)
+                            .clip(RoundedCornerShape(16.dp))
                     )
                 }
             }
@@ -613,11 +619,11 @@ fun SolverScreen(
                                 }
                                 .padding(vertical = 8.dp)
                         ) {
-                            if (MediaWiring.hasPublishedLessonMedia(
-                                    linkedLesson.programmeId
-                                )
+                            if (MediaWiring.coverForLesson(
+                                    linkedLesson.id, linkedLesson.programmeId
+                                ) != null
                             ) {
-                                LessonCoverPackImage(
+                                LessonOrProgrammeCoverPackImage(
                                     lessonId = linkedLesson.id,
                                     programmeId = linkedLesson.programmeId,
                                     contentDescription = null,
@@ -995,11 +1001,11 @@ private fun ProtocolDayRow(
                             ) {
                                 if (linkedLessonId != null &&
                                     linkedProgrammeId != null &&
-                                    MediaWiring.hasPublishedLessonMedia(
-                                        linkedProgrammeId
-                                    )
+                                    MediaWiring.coverForLesson(
+                                        linkedLessonId, linkedProgrammeId
+                                    ) != null
                                 ) {
-                                    LessonCoverPackImage(
+                                    LessonOrProgrammeCoverPackImage(
                                         lessonId = linkedLessonId,
                                         programmeId = linkedProgrammeId,
                                         contentDescription = null,
@@ -1242,6 +1248,16 @@ fun BreedScreen(
     val progress = ui.user.activeProgress()
     val isFavourite = breed.id in progress.favourites
     val programme = ui.content.programme(breed.programmeId)
+    // Puppy slot: defaults to puppy when this is the owner's own
+    // puppy breed; toggle reaches both published photos either way.
+    val ownDog = ui.user.activeDog()
+    var showPuppy by remember(breed.id) {
+        mutableStateOf(
+            ownDog != null &&
+                MediaWiring.breedPhotoPuppy(ownDog.ageGroup) &&
+                MediaWiring.breedIdForName(ownDog.breed, ui.content.breeds) == breed.id
+        )
+    }
 
     LazyColumn(
         state = androidx.compose.foundation.lazy.rememberLazyListState(),
@@ -1269,17 +1285,34 @@ fun BreedScreen(
                     }
                 )
                 Spacer(Modifier.height(8.dp))
-                // Real breed photo when its pack lands; until then a dog
-                // with this breed's coat, ears and snout — not a seed.
+                // Real breed photo (adult/puppy, breed-media.all);
+                // until the pack lands, a dog with this breed's coat,
+                // ears and snout — not a seed.
                 BreedPackImage(
                     breedId = breed.id,
                     breedName = breed.name,
-                    contentDescription = breed.name,
+                    puppy = showPuppy,
+                    contentDescription = if (showPuppy) {
+                        "${breed.name} puppy"
+                    } else breed.name,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(208.dp)
                         .clip(RoundedCornerShape(20.dp))
                 )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChipPill(
+                        text = "Adult",
+                        selected = !showPuppy,
+                        onClick = { showPuppy = false }
+                    )
+                    ChipPill(
+                        text = "Puppy",
+                        selected = showPuppy,
+                        onClick = { showPuppy = true }
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = breed.name,
@@ -1502,23 +1535,51 @@ fun GoDeeperSection(content: ContentPack, programme: Programme, nav: (Route) -> 
         content.programmes.firstOrNull { it.title == "Heel Training" && it.lessonIds.isNotEmpty() }
     } else null
     if (commandMatches.isEmpty() && heelProgramme == null) return
+    var selectedCommand by remember {
+        mutableStateOf<com.krish.pawcoach.data.CommandItem?>(null)
+    }
 
     Column {
         Spacer(Modifier.height(16.dp))
         NotebookHead(title = "Go deeper")
-        if (commandMatches.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            // Static command guides have no detail route: one line
-            // naming them, not dead rows that look tappable.
-            Text(
-                text = "Commands: " +
-                    commandMatches.joinToString(", ") { it.second.name },
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(8.dp))
-            NotebookRule()
+        // Command rows: published icon (48 commands) + how-to dialog
+        // with the command cover; screens-only commands keep the
+        // motif fallback inside the same slot.
+        commandMatches.forEach { (_, command) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(role = Role.Button) {
+                        selectedCommand = command
+                    }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CommandPackImage(
+                    commandId = command.id,
+                    icon = true,
+                    contentDescription = null,
+                    title = command.name,
+                    boostOnMissing = false,
+                    modifier = Modifier.size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = command.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                PawIcon(
+                    PawIconName.ChevronRight,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
+        if (commandMatches.isNotEmpty()) NotebookRule()
         if (heelProgramme != null) {
             Row(
                 modifier = Modifier
@@ -1530,6 +1591,16 @@ fun GoDeeperSection(content: ContentPack, programme: Programme, nav: (Route) -> 
                     .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                ProgrammeCoverPackImage(
+                    programmeId = heelProgramme.id,
+                    lessonIds = heelProgramme.lessonIds,
+                    contentDescription = null,
+                    title = heelProgramme.title,
+                    boostOnMissing = false,
+                    modifier = Modifier.size(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Heel → ${heelProgramme.title}",
@@ -1549,6 +1620,10 @@ fun GoDeeperSection(content: ContentPack, programme: Programme, nav: (Route) -> 
             NotebookRule()
         }
     }
+    CommandHowToDialog(
+        command = selectedCommand,
+        onDismiss = { selectedCommand = null }
+    )
 }
 
 // ---------------------------------------------------------------- Exam

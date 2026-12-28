@@ -81,6 +81,7 @@ import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.ProgressRing
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
+import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.SectionTitle
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -167,7 +168,9 @@ data class BreedQuizUi(
     val name: String,
     val clue: String,
     val temperament: String,
-    val size: String
+    val size: String,
+    /** Breed id for the photo question; blank for placeholder breeds. */
+    val id: String = ""
 )
 
 data class MomentUi(
@@ -869,10 +872,10 @@ fun CatalogueSearchScreen(
 
 /**
  * Search row thumbnail: real CDN cover/thumb where a pack carries one
- * (40 GoDog lessons, programmes, 20 health articles, commands, and
- * breed photos from breed-media.all once it publishes — avatar until
- * then), a quiet kind icon otherwise. No boost — a list of results
- * must not thrash the queue; image packs are already fronted.
+ * (40 GoDog lesson covers, Woofz programme covers for Woofz lessons,
+ * programmes, 20 health articles, 48 commands, 815 breed photos),
+ * a quiet kind icon otherwise. No boost — a list of results must not
+ * thrash the queue; image packs are already fronted.
  */
 @Composable
 private fun SearchThumb(item: SearchItemUi) = MediaThumb(
@@ -950,6 +953,13 @@ private fun MediaThumb(
             boostOnMissing = false,
             modifier = slot,
             fallback = { DogAvatar(name = item.title, size = 48.dp) }
+        )
+        MediaWiring.SearchMediaKind.SOLVER_IMAGE -> SolverPackImage(
+            solverId = media.mediaId,
+            contentDescription = null,
+            title = item.title,
+            boostOnMissing = false,
+            modifier = slot
         )
         MediaWiring.SearchMediaKind.ARTICLE_THUMB -> ArticlePackImage(
             articleId = media.mediaId,
@@ -1238,6 +1248,8 @@ private fun puppyPlanFor(week: Int): PuppyWeekPlan = when {
 fun PuppyCalendarScreen(
     currentWeek: Int = 10,
     dogName: String = "Your puppy",
+    breedId: String? = null,
+    breedName: String = "",
     onOpenLesson: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -1274,7 +1286,23 @@ fun PuppyCalendarScreen(
                             color = Color.White.copy(alpha = 0.85f)
                         )
                     }
-                    DogIllustration(seed = week, happy = true, modifier = Modifier.size(104.dp))
+                    // Own breed's puppy photo when known (adult
+                    // fallback inside the resolver); Canvas otherwise.
+                    if (breedId != null) {
+                        BreedPackImage(
+                            breedId = breedId,
+                            breedName = breedName,
+                            puppy = true,
+                            contentDescription = null,
+                            modifier = Modifier.size(104.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    } else {
+                        DogIllustration(
+                            seed = week, happy = true,
+                            modifier = Modifier.size(104.dp)
+                        )
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
                 Slider(
@@ -2138,13 +2166,28 @@ fun BreedIdQuizScreen(
                 NotebookHero {
                     HeroEyebrow("Breed?")
                     Spacer(Modifier.height(10.dp))
-                    DogIllustration(
-                        seed = answer.name.hashCode(),
-                        happy = true,
-                        modifier = Modifier
-                            .size(120.dp)
-                            .align(Alignment.CenterHorizontally)
-                    )
+                    // Photo-ID question: the breed's own photo
+                    // (breed-media.all), clue text as the hint.
+                    // Placeholder breeds have no id and keep the dog.
+                    if (answer.id.isNotBlank()) {
+                        BreedPackImage(
+                            breedId = answer.id,
+                            breedName = answer.name,
+                            contentDescription = "Which breed is this?",
+                            modifier = Modifier
+                                .size(160.dp)
+                                .align(Alignment.CenterHorizontally)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    } else {
+                        DogIllustration(
+                            seed = answer.name.hashCode(),
+                            happy = true,
+                            modifier = Modifier
+                                .size(120.dp)
+                                .align(Alignment.CenterHorizontally)
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = answer.clue,

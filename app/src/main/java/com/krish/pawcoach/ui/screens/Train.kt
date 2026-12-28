@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -76,6 +75,7 @@ import com.krish.pawcoach.ui.components.BreedPackImage
 import com.krish.pawcoach.ui.components.CommandPackImage
 import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
+import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
@@ -658,51 +658,18 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         }
     }
 
-    selectedCommand?.let { command ->
-        AlertDialog(
-            onDismissRequest = { selectedCommand = null },
-            title = { Text(command.name, fontWeight = FontWeight.Medium) },
-            text = {
-                Column {
-                    Text(
-                        text = listOf(command.level.ifBlank { "Command" }, "${command.minutes} min")
-                            .joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        command.how,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { selectedCommand = null },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Close", fontWeight = FontWeight.Medium)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        vm.toggleFavourite(command.id)
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(
-                        if (command.id in favourites) "Saved" else "Save",
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+    // Shared how-to dialog (command cover + Save), same as Search.
+    CommandHowToDialog(
+        command = selectedCommand,
+        isFavourite = selectedCommand?.id in favourites,
+        onToggleFavourite = {
+            selectedCommand?.let { command ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                vm.toggleFavourite(command.id)
             }
-        )
-    }
+        },
+        onDismiss = { selectedCommand = null }
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1504,10 +1471,14 @@ private fun ProblemCell(
             }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PawIcon(
-                problemIcon(solver.title),
-                modifier = Modifier.size(22.dp),
-                tint = Berry
+            // Solver art (solver-media.all, upload pending: Canvas
+            // solver dog until it lands). Rows never boost.
+            SolverPackImage(
+                solverId = solver.id,
+                title = solver.title,
+                boostOnMissing = false,
+                modifier = Modifier.size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
             )
             Spacer(Modifier.weight(1f))
         }
@@ -1531,18 +1502,6 @@ private fun ProblemCell(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
-    }
-}
-
-private fun problemIcon(title: String): PawIconName {
-    val t = title.lowercase()
-    return when {
-        "bark" in t -> PawIconName.Sound
-        "pull" in t || "leash" in t || "reactiv" in t -> PawIconName.Walk
-        "alone" in t || "anxiety" in t || "separation" in t -> PawIconName.Moon
-        "chew" in t || "food" in t || "steal" in t -> PawIconName.Target
-        "pup" in t || "nips" in t || "toilet" in t || "accident" in t -> PawIconName.Dog
-        else -> PawIconName.Target
     }
 }
 
@@ -1626,10 +1585,12 @@ private fun SolverRow(
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(vertical = PawSpacing.sm)
         ) {
-            PawIcon(
-                problemIcon(solver.title),
-                modifier = Modifier.size(22.dp),
-                tint = Berry
+            SolverPackImage(
+                solverId = solver.id,
+                title = solver.title,
+                boostOnMissing = false,
+                modifier = Modifier.size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -2263,7 +2224,7 @@ private fun BreedCard(
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            // Lights up when breed-media.all publishes; avatar until then.
+            // Breed photo (breed-media.all); avatar while it downloads.
             BreedPackImage(
                 breedId = breed.id,
                 breedName = breed.name,

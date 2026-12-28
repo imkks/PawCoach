@@ -17,6 +17,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.krish.pawcoach.PawViewModel
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
@@ -26,6 +29,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.krish.pawcoach.data.CommandItem
+import com.krish.pawcoach.data.MediaWiring
+import com.krish.pawcoach.ui.components.CommandPackImage
 import com.krish.pawcoach.data.InsightsV2
 import com.krish.pawcoach.data.SearchFilters
 import com.krish.pawcoach.data.SearchItemType
@@ -159,7 +164,7 @@ fun PackManagerRoute(vm: PawViewModel, back: () -> Unit) {
  * collection results open the same how-to Train shows instead of dead-ending.
  */
 @Composable
-private fun CommandHowToDialog(
+internal fun CommandHowToDialog(
     command: CommandItem?,
     isFavourite: Boolean = false,
     onToggleFavourite: (() -> Unit)? = null,
@@ -180,6 +185,20 @@ private fun CommandHowToDialog(
         title = { Text(command.name) },
         text = {
             Column {
+                // The 512px command cover (48 published); screens-only
+                // commands have none, so no empty slot for them.
+                // Boost: the owner opened this command now.
+                if (MediaWiring.hasPublishedCommandMedia(command.id)) {
+                    CommandPackImage(
+                        commandId = command.id,
+                        icon = false,
+                        contentDescription = command.name,
+                        title = command.name,
+                        modifier = Modifier.fillMaxWidth().height(180.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
                 Text(
                     listOf(command.level, "${command.minutes} min")
                         .filter { it.isNotBlank() }.joinToString("  •  "),
@@ -339,6 +358,8 @@ fun PuppyCalendarRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit)
     PuppyCalendarScreen(
         currentWeek = 10,
         dogName = dog?.name ?: "Your puppy",
+        breedId = MediaWiring.breedIdForName(dog?.breed, ui.content.breeds),
+        breedName = dog?.breed ?: "",
         // Was nav(Main(Train)): the calendar's fake "puppy-week-N" id was
         // ignored and the whole stack was cleared to the Train tab top,
         // losing the owner's place and never opening a lesson. Open the
@@ -402,6 +423,7 @@ fun BreedIdRoute(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
             val clue = "${b.size.ifBlank { "Medium" }} breed · $energyWord (${b.energy}/5) · " +
                 "trainability ${b.trainability}/5 · $barkWord"
             BreedQuizUi(
+                id = b.id,
                 name = b.name,
                 clue = clue,
                 temperament = b.temperament.ifBlank { "Companion dog" },

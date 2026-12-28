@@ -391,8 +391,20 @@ object PackImagePaths {
     /** Pack that carries training sound effects & clicker audio variants. */
     const val WOOFZ_AUDIO_PACK_ID = "woofz-audio.sfx"
 
-    /** Breed-photo pack (placeholder until its zip is on the CDN). */
+    /** Breed-photo pack (published 1.0.0, 815 breeds adult + puppy). */
     const val BREED_PACK_ID = "breed-media.all"
+
+    /**
+     * Solver + empty-state illustration pack. Zip built 2026-12-28
+     * (363,253 B, sha256 a588ccd8...380a: solver/<id>.webp x23 +
+     * empty/<name>.webp x6, 512px WebP) but upload pending via Ajam
+     * to packs/solver-media.all/1.0.0.zip, so the manifest entry
+     * stays a placeholder (placeholder version, blank sha256): slots
+     * render their Canvas fallback and the pack never queues or
+     * boosts until the manifest flips to version 1.0.0 with the
+     * checksum above and status "published on Cloudflare R2".
+     */
+    const val SOLVER_PACK_ID = "solver-media.all"
 
     /** Extensions in preference order; packs ship WebP (API 26+ safe). */
     val EXTENSIONS = listOf("webp", "jpg", "jpeg", "png")
@@ -452,6 +464,29 @@ object PackImagePaths {
     fun breedPuppyImage(breedId: String): List<String> =
         candidates("breed", "${breedId}-puppy") +
             candidates("images/breeds", "${breedId}_puppy")
+
+    /**
+     * Breed photo candidates in resolve order. Puppy slots fall back
+     * to the adult photo of the same breed before the Canvas dog —
+     * a missing puppy file must never hide a real breed photo.
+     */
+    fun breedImageCandidates(breedId: String, puppy: Boolean): List<String> =
+        if (puppy) breedPuppyImage(breedId) + breedImage(breedId)
+        else breedImage(breedId)
+
+    /** Solver illustration, e.g. solver/solver-biting.webp (23/23 solvers). */
+    fun solverImage(solverId: String): List<String> =
+        candidates("solver", solverId)
+
+    /** The 6 empty-state illustrations shipped in solver-media.all. */
+    val EMPTY_ASSETS: List<String> = listOf(
+        "no-results", "no-saved", "all-done",
+        "offline-waiting", "no-dog-yet", "celebration"
+    )
+
+    /** Empty-state illustration, e.g. empty/no-results.webp. */
+    fun emptyImage(name: String): List<String> =
+        candidates("empty", name.trim().lowercase())
 
     /**
      * Which pack carries this article's cover, or null when no published

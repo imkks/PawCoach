@@ -408,11 +408,10 @@ class MediaEngine {
         }
 
         /**
-         * Breed photo (`breed/<breedId>-adult.webp`, or `-puppy` when
-         * [puppy]). breed-media.all is still a manifest placeholder
-         * (zip built, upload pending), so this resolves null today and
-         * the slot shows its designed fallback — publishing the pack
-         * lights every breed slot up with no call-site change.
+         * Breed photo from breed-media.all (published 1.0.0, 815
+         * breeds): `breed/<breedId>-adult.webp`, or `-puppy` when
+         * [puppy] with the adult photo as fallback before the
+         * designed Canvas fallback.
          */
         fun resolveBreedImage(
             context: Context,
@@ -421,8 +420,34 @@ class MediaEngine {
             packId: String? = com.krish.pawcoach.data.PackImagePaths.BREED_PACK_ID
         ): File? = resolveImageCandidates(
             context,
-            if (puppy) com.krish.pawcoach.data.PackImagePaths.breedPuppyImage(breedId)
-            else com.krish.pawcoach.data.PackImagePaths.breedImage(breedId),
+            com.krish.pawcoach.data.PackImagePaths
+                .breedImageCandidates(breedId, puppy),
+            packId
+        )
+
+        /**
+         * Solver illustration from solver-media.all
+         * (`solver/<solverId>.webp`, 23/23 solvers; upload pending,
+         * so this is null and slots show Canvas art until it lands).
+         */
+        fun resolveSolverImage(
+            context: Context,
+            solverId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.SOLVER_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.solverImage(solverId),
+            packId
+        )
+
+        /** Empty-state illustration (`empty/<name>.webp`, same pack). */
+        fun resolveEmptyImage(
+            context: Context,
+            name: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.SOLVER_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.emptyImage(name),
             packId
         )
 

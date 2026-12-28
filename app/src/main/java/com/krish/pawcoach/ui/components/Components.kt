@@ -73,6 +73,7 @@ import com.krish.pawcoach.platform.MediaEngine
 import com.krish.pawcoach.platform.PackManager
 import com.krish.pawcoach.platform.PackReady
 import com.krish.pawcoach.ui.art.ArtContext
+import com.krish.pawcoach.ui.art.DogAvatar
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.artSeedFor
 import com.krish.pawcoach.ui.art.PackImageFallback
@@ -721,12 +722,25 @@ fun EmptyState(
             .padding(horizontal = PawSpacing.xl, vertical = PawSpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        DogIllustration(
-            seed = artSeedFor(title),
-            context = ArtContext.Empty,
-            title = "$title. $body",
-            modifier = Modifier.size(128.dp)
-        )
+        // solver-media.all empty/<name>.webp when the copy maps to
+        // one (upload pending: Canvas dog until it lands, and for
+        // unmapped copy forever — never a blank slot).
+        val emptyAsset = MediaWiring.emptyAssetFor(title, body)
+        if (emptyAsset != null) {
+            EmptyPackImage(
+                name = emptyAsset,
+                title = title,
+                body = body,
+                modifier = Modifier.size(128.dp)
+            )
+        } else {
+            DogIllustration(
+                seed = artSeedFor(title),
+                context = ArtContext.Empty,
+                title = "$title. $body",
+                modifier = Modifier.size(128.dp)
+            )
+        }
         Spacer(modifier = Modifier.height(PawSpacing.lg))
         Text(
             text = title.toSentenceCase(),
@@ -923,8 +937,8 @@ fun LessonCoverPackImage(
 /**
  * Programme cover: a GoDog programme reuses its first lesson's cover
  * (gd-video.<course>/images/lessons/<firstLessonId>.webp); a Woofz
- * programme has no published cover, so it keeps the animated course
- * dog — never a slot waiting on a pack that does not exist.
+ * programme/plan uses its own cover in woofz-media.all (75 of 79;
+ * the 2 orphan buckets and 2 plans keep the animated course dog).
  */
 @Composable
 fun ProgrammeCoverPackImage(
@@ -1018,13 +1032,12 @@ fun HealthTopicPackImage(
 }
 
 /**
- * Breed photo slot (adult, or puppy with [puppy] = true). Wired to
- * breed-media.all with boost: while that pack is still a manifest
- * placeholder AutoDownloads.boost no-ops (unpublished packs never
- * queue), so today this shows the designed fallback; the day the pack
- * publishes, a visible breed slot pulls it to the front of the queue.
- * List rows pass boostOnMissing = false — the queue already fronts
- * image packs, and many rows must not thrash it.
+ * Breed photo slot (adult, or puppy with [puppy] = true; a missing
+ * puppy file falls back to the adult photo). breed-media.all is
+ * published (815 breeds, adult + puppy). Detail/hero slots boost so
+ * a visible breed pulls the pack forward; list rows pass
+ * boostOnMissing = false — the queue already fronts image packs,
+ * and many rows must not thrash it.
  */
 @Composable
 fun BreedPackImage(
@@ -1059,6 +1072,150 @@ fun BreedPackImage(
             )
         }
     )
+}
+
+/**
+ * Solver illustration from solver-media.all (`solver/<id>.webp`,
+ * 23/23 solvers). The pack is built but upload-pending, so today
+ * every slot shows the Canvas solver dog; once published the real
+ * art swaps in live. Detail hero keeps the boost (a no-op while
+ * the pack is a placeholder — AutoDownloads.boost refuses
+ * unpublished packs); list/search/urgent rows pass false.
+ */
+@Composable
+fun SolverPackImage(
+    solverId: String,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+    seed: Int = artSeedFor(solverId),
+    title: String = "",
+    boostOnMissing: Boolean = true
+) {
+    PackImage(
+        imageKey = "solver:$solverId",
+        packId = if (MediaWiring.hasSolverMedia(solverId)) {
+            PackImagePaths.SOLVER_PACK_ID
+        } else null,
+        resolve = { context -> MediaEngine.resolveSolverImage(context, solverId) },
+        contentDescription = contentDescription,
+        modifier = modifier,
+        seed = seed,
+        maxDimensionPx = 720,
+        boostOnMissing = boostOnMissing,
+        context = ArtContext.Solver,
+        title = title.ifBlank { contentDescription ?: "" }
+    )
+}
+
+/**
+ * Empty-state illustration from solver-media.all
+ * (`empty/<name>.webp`, 6 assets; see MediaWiring.emptyAssetFor).
+ * Never boosts: an empty state must not pull downloads forward —
+ * the queue fronts this tiny pack once published anyway. Canvas
+ * dog fallback carries the same title/body mood as before.
+ */
+@Composable
+fun EmptyPackImage(
+    name: String,
+    title: String = "",
+    body: String = "",
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier
+) {
+    PackImage(
+        imageKey = "empty:$name",
+        packId = PackImagePaths.SOLVER_PACK_ID,
+        resolve = { context -> MediaEngine.resolveEmptyImage(context, name) },
+        contentDescription = contentDescription,
+        modifier = modifier,
+        seed = artSeedFor(title.ifBlank { name }),
+        maxDimensionPx = 512,
+        boostOnMissing = false,
+        context = ArtContext.Empty,
+        title = "$title. $body",
+        fallback = { slotModifier ->
+            DogIllustration(
+                seed = artSeedFor(title.ifBlank { name }),
+                context = ArtContext.Empty,
+                title = "$title. $body",
+                modifier = slotModifier
+            )
+        }
+    )
+}
+
+/**
+ * Cover for a lesson slot: the lesson's own cover (GoDog) or its
+ * programme cover (Woofz — lesson media is in no published pack).
+ * Renders the animated lesson dog when neither exists (orphan
+ * buckets), so the slot is never blank. Rule: [MediaWiring.coverForLesson].
+ * Hero/detail slots keep the boost; list rows pass false.
+ */
+@Composable
+fun LessonOrProgrammeCoverPackImage(
+    lessonId: String,
+    programmeId: String?,
+    lessonIds: List<String> = emptyList(),
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+    title: String = "",
+    boostOnMissing: Boolean = true
+) {
+    when (val cover = MediaWiring.coverForLesson(lessonId, programmeId)) {
+        null -> DogIllustration(
+            modifier = modifier,
+            seed = artSeedFor(lessonId),
+            context = ArtContext.Lesson,
+            title = title
+        )
+        else -> when (cover.kind) {
+            MediaWiring.SearchMediaKind.LESSON_COVER -> LessonCoverPackImage(
+                lessonId = cover.mediaId,
+                programmeId = cover.programmeId,
+                contentDescription = contentDescription,
+                modifier = modifier,
+                title = title,
+                boostOnMissing = boostOnMissing
+            )
+            else -> ProgrammeCoverPackImage(
+                programmeId = cover.mediaId,
+                lessonIds = lessonIds,
+                contentDescription = contentDescription,
+                modifier = modifier,
+                title = title,
+                boostOnMissing = boostOnMissing
+            )
+        }
+    }
+}
+
+/**
+ * The owner's own dog: breed photo (puppy-aware) when the stored
+ * breed name resolves to a breed id, Canvas [DogAvatar] otherwise
+ * (Mixed/Other/custom) and while the breed pack downloads.
+ */
+@Composable
+fun OwnDogBreedAvatar(
+    breedId: String?,
+    dogName: String,
+    breedName: String = "",
+    puppy: Boolean = false,
+    size: Dp = 44.dp,
+    boostOnMissing: Boolean = true
+) {
+    if (breedId == null) {
+        DogAvatar(name = dogName, size = size)
+    } else {
+        BreedPackImage(
+            breedId = breedId,
+            breedName = breedName,
+            puppy = puppy,
+            boostOnMissing = boostOnMissing,
+            contentDescription = null,
+            modifier = Modifier.size(size).clip(CircleShape),
+            fallback = { DogAvatar(name = dogName, size = size) }
+        )
+    }
 }
 
 /** Count-up number (points, minutes) with thousands separators. */

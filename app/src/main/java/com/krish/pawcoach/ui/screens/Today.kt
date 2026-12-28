@@ -52,9 +52,9 @@ import com.krish.pawcoach.data.ContentPack
 import com.krish.pawcoach.data.CourseGuide
 import com.krish.pawcoach.data.CurriculumPath
 import com.krish.pawcoach.data.Logic
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.Tab
-import com.krish.pawcoach.ui.art.DogAvatar
 import com.krish.pawcoach.ui.art.ArtContext
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.DogMood
@@ -62,7 +62,9 @@ import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.StreakFlame
 import com.krish.pawcoach.ui.components.EmptyState
-import com.krish.pawcoach.ui.components.LessonCoverPackImage
+import com.krish.pawcoach.ui.components.LessonOrProgrammeCoverPackImage
+import com.krish.pawcoach.ui.components.OwnDogBreedAvatar
+import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.theme.LocalPawTokens
 import java.time.LocalDate
@@ -147,7 +149,13 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     ) {
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DogAvatar(name = dog.name, size = 44.dp)
+                OwnDogBreedAvatar(
+                    breedId = MediaWiring.breedIdForName(dog.breed, ui.content.breeds),
+                    dogName = dog.name,
+                    breedName = dog.breed,
+                    puppy = MediaWiring.breedPhotoPuppy(dog.ageGroup),
+                    size = 44.dp
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -195,6 +203,17 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                         if (selected) "${eachDog.name}, selected" else eachDog.name
                                 }
                         ) {
+                            OwnDogBreedAvatar(
+                                breedId = MediaWiring.breedIdForName(
+                                    eachDog.breed, ui.content.breeds
+                                ),
+                                dogName = eachDog.name,
+                                breedName = eachDog.breed,
+                                puppy = MediaWiring.breedPhotoPuppy(eachDog.ageGroup),
+                                size = 28.dp,
+                                boostOnMissing = false
+                            )
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 text = eachDog.name,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -238,6 +257,7 @@ fun TodayScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     day = nextLesson.day,
                     lessonId = nextLesson.id,
                     programmeId = nextLesson.programmeId,
+                    lessonIds = nextProgramme?.lessonIds ?: emptyList(),
                     note = CourseGuide.lesson(nextLesson.id)?.note
                         ?.takeIf { it.isNotBlank() },
                     onStart = {
@@ -353,6 +373,7 @@ private fun NextSessionHero(
     day: Int,
     lessonId: String,
     programmeId: String,
+    lessonIds: List<String> = emptyList(),
     note: String?,
     onStart: () -> Unit,
     onOpenCourse: (() -> Unit)?
@@ -412,12 +433,14 @@ private fun NextSessionHero(
                     )
                 }
                 Spacer(Modifier.width(16.dp))
-                // The lesson's own cover when its pack has landed; a
+                // The lesson's own cover (GoDog) or its programme
+                // cover (Woofz) when the pack has landed; a
                 // mood/motif-matched illustration until then. Never a
                 // generic happy dog standing in for this lesson.
-                LessonCoverPackImage(
+                LessonOrProgrammeCoverPackImage(
                     lessonId = lessonId,
                     programmeId = programmeId,
+                    lessonIds = lessonIds,
                     contentDescription = lessonTitle,
                     title = lessonTitle,
                     modifier = Modifier
@@ -586,39 +609,90 @@ private data class UrgentEntry(
     val label: String,
     val hint: String,
     val icon: PawIconName,
-    val route: Route
+    val route: Route,
+    /** Cover lesson/programme for the cell thumb, when published. */
+    val coverLessonId: String? = null,
+    val coverProgrammeId: String? = null,
+    /** Solver behind this door, for its solver-media.all art. */
+    val solverId: String? = null
+)
+
+private data class UrgentResolved(
+    val route: Route,
+    val hint: String,
+    val coverLessonId: String? = null,
+    val coverProgrammeId: String? = null,
+    val solverId: String? = null
 )
 
 private fun urgentEntries(content: ContentPack): List<UrgentEntry> {
-    fun solverById(id: String): Pair<Route, String>? =
-        content.solver(id)?.let { Route.SolverDetail(it.id) to it.title.replace("\n", " ") }
+    fun solverResolved(solver: com.krish.pawcoach.data.Solver): UrgentResolved {
+        // Thumb = the solver's own art (solver-media.all, upload
+        // pending: Canvas solver dog until it lands); the linked
+        // lesson cover stays as the non-solver-door fallback below.
+        val linked = solver.protocol.firstNotNullOfOrNull {
+            content.lesson(it.lessonId)
+        }
+        return UrgentResolved(
+            Route.SolverDetail(solver.id),
+            solver.title.replace("\n", " "),
+            linked?.id,
+            linked?.programmeId,
+            solverId = solver.id
+        )
+    }
 
-    fun solverRoute(vararg titleKeywords: String): Pair<Route, String>? {
+    fun solverById(id: String): UrgentResolved? =
+        content.solver(id)?.let { solverResolved(it) }
+
+    fun solverRoute(vararg titleKeywords: String): UrgentResolved? {
         for (keyword in titleKeywords) {
             val solver = content.solvers.firstOrNull {
                 it.title.lowercase().contains(keyword)
             }
-            if (solver != null) return Route.SolverDetail(solver.id) to solver.title.replace("\n", " ")
+            if (solver != null) return solverResolved(solver)
         }
         return null
     }
 
-    fun lessonRoute(lessonId: String): Pair<Route, String>? =
-        content.lesson(lessonId)?.let { Route.Session(it.id) to "Guided lesson: ${it.title}" }
+    fun lessonRoute(lessonId: String): UrgentResolved? =
+        content.lesson(lessonId)?.let {
+            UrgentResolved(
+                Route.Session(it.id), "Guided lesson: ${it.title}",
+                it.id, it.programmeId
+            )
+        }
 
-    fun programmeRoute(programmeId: String): Pair<Route, String>? =
+    fun programmeRoute(programmeId: String): UrgentResolved? =
         content.programme(programmeId)?.let {
-            Route.ProgrammeDetail(it.id) to cleanProgrammeTitle(it.title)
+            UrgentResolved(
+                Route.ProgrammeDetail(it.id), cleanProgrammeTitle(it.title),
+                it.lessonIds.firstOrNull(), it.id
+            )
         }
 
     fun entry(
         label: String,
         icon: PawIconName,
-        vararg candidates: Pair<Route, String>?
+        vararg candidates: UrgentResolved?
     ): UrgentEntry {
         val resolved = candidates.firstOrNull { it != null }
         return if (resolved != null) {
-            UrgentEntry(label, resolved.second, icon, resolved.first)
+            // Thumb cover: the resolved door's own, else the next
+            // candidate with a published cover (biting/toilet/jumping
+            // solvers link orphan-bucket lessons with no cover; their
+            // GoDog fallback lesson cover still pictures the problem).
+            val cover = candidates.filterNotNull().firstOrNull {
+                it.coverLessonId != null &&
+                    MediaWiring.coverForLesson(
+                        it.coverLessonId, it.coverProgrammeId
+                    ) != null
+            }
+            UrgentEntry(
+                label, resolved.hint, icon, resolved.route,
+                cover?.coverLessonId, cover?.coverProgrammeId,
+                solverId = resolved.solverId
+            )
         } else {
             UrgentEntry(label, "Search training", icon, Route.Search)
         }
@@ -677,7 +751,31 @@ private fun UrgentCell(entry: UrgentEntry, modifier: Modifier = Modifier, onClic
             .padding(vertical = 12.dp, horizontal = 6.dp)
             .semantics { contentDescription = "${entry.label}: ${entry.hint}" }
     ) {
-        PawIcon(entry.icon, modifier = Modifier.size(22.dp), tint = Berry)
+        val solverId = entry.solverId
+        val coverLessonId = entry.coverLessonId
+        if (solverId != null) {
+            // Solver door: its own illustration (Canvas fallback
+            // until solver-media.all publishes). Rows never boost.
+            SolverPackImage(
+                solverId = solverId,
+                title = entry.hint,
+                boostOnMissing = false,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+            )
+        } else if (coverLessonId != null &&
+            MediaWiring.coverForLesson(coverLessonId, entry.coverProgrammeId) != null
+        ) {
+            LessonOrProgrammeCoverPackImage(
+                lessonId = coverLessonId,
+                programmeId = entry.coverProgrammeId,
+                contentDescription = null,
+                title = entry.hint,
+                boostOnMissing = false,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+            )
+        } else {
+            PawIcon(entry.icon, modifier = Modifier.size(22.dp), tint = Berry)
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             entry.label,

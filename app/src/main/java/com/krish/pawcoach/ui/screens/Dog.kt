@@ -60,6 +60,8 @@ import com.krish.pawcoach.ui.art.PawPrint
 import com.krish.pawcoach.ui.components.ArticlePackImage
 import com.krish.pawcoach.ui.components.BreedPackImage
 import com.krish.pawcoach.ui.components.ChipPill
+import com.krish.pawcoach.ui.components.CommandPackImage
+import com.krish.pawcoach.ui.components.OwnDogBreedAvatar
 import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.EmptyState
 import com.krish.pawcoach.ui.components.PawProgressBar
@@ -150,7 +152,15 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             val latestWeight = dogWeights.lastOrNull()
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DogAvatar(name = dog.name, size = 84.dp)
+                    OwnDogBreedAvatar(
+                        breedId = MediaWiring.breedIdForName(
+                            dog.breed, ui.content.breeds
+                        ),
+                        dogName = dog.name,
+                        breedName = dog.breed,
+                        puppy = MediaWiring.breedPhotoPuppy(dog.ageGroup),
+                        size = 84.dp
+                    )
                     Spacer(Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -267,6 +277,16 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             )
                         }
                         Spacer(Modifier.width(12.dp))
+                        ProgrammeCoverPackImage(
+                            programmeId = course.id,
+                            lessonIds = course.lessonIds,
+                            contentDescription = null,
+                            title = course.title,
+                            boostOnMissing = false,
+                            modifier = Modifier.size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = com.krish.pawcoach.data.CourseGuide.programme(course.id)
@@ -342,9 +362,13 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                 // exists; heart otherwise.
                                 when {
                                     row.kind == "Course" &&
-                                        MediaWiring.programmeCoverLessonId(
+                                        (MediaWiring.programmeCoverLessonId(
                                             row.id, row.lessonIds
-                                        ) != null -> ProgrammeCoverPackImage(
+                                        ) != null ||
+                                            MediaWiring
+                                                .hasPublishedWoofzProgrammeCover(
+                                                    row.id
+                                                )) -> ProgrammeCoverPackImage(
                                         programmeId = row.id,
                                         lessonIds = row.lessonIds,
                                         contentDescription = null,
@@ -375,6 +399,18 @@ fun DogScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                                         fallback = {
                                             DogAvatar(name = title, size = 40.dp)
                                         }
+                                    )
+                                    row.kind == "Command" &&
+                                        MediaWiring.hasPublishedCommandMedia(
+                                            row.id
+                                        ) -> CommandPackImage(
+                                        commandId = row.id,
+                                        icon = true,
+                                        contentDescription = null,
+                                        title = title,
+                                        boostOnMissing = false,
+                                        modifier = Modifier.size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
                                     )
                                     else -> PawIcon(
                                         PawIconName.Heart,

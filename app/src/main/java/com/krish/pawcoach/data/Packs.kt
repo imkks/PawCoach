@@ -209,6 +209,7 @@ cmd-video.advanced|Command videos advanced|command_video|cdn-one-time|free|P1
 solver-media.all|Problem solver media|solver_media|cdn-one-time|free|P0
 breed-media.all|Breed photos|breed_media|cdn-one-time|free|P1
 scene-media.all|Scene illustrations|scene_media|cdn-one-time|free|P0
+demo-video.all|Demo videos|demo_video|cdn-one-time|free|P0
 lang.de|Language pack de|language|cdn-one-time|free|P1/P2
 lang.es|Language pack es|language|cdn-one-time|free|P1/P2
 lang.fr|Language pack fr|language|cdn-one-time|free|P1/P2
@@ -417,6 +418,40 @@ object PackImagePaths {
      * packs/scene-media.all/1.0.0.zip with that checksum.
      */
     const val SCENE_PACK_ID = "scene-media.all"
+
+    /**
+     * Demo-video pack (93 own MP4s being generated 2026-12-29:
+     * 23 solvers + 70 commands, `demo/<kind>-<id>.mp4` with kind
+     * "solver" or "command" and the core-pack id verbatim). Not
+     * uploaded yet, so the manifest entry stays a placeholder
+     * (placeholder version, blank sha256, no size): demo slots keep
+     * their existing cover art and the pack never queues or boosts
+     * until it publishes to packs/demo-video.all/1.0.0.zip with a
+     * real checksum and status "published on Cloudflare R2", at
+     * which point the ready count goes 15 -> 16 (update the count
+     * tests in that same flip).
+     */
+    const val DEMO_VIDEO_PACK_ID = "demo-video.all"
+
+    /** Demo kinds that ship in demo-video.all. */
+    val DEMO_VIDEO_KINDS: List<String> = listOf("solver", "command")
+
+    /**
+     * Demo video inside demo-video.all, e.g.
+     * `demo/solver-solver-biting.mp4` or
+     * `demo/command-wz-cmd-<uuid>.mp4`. Null for an unknown kind or
+     * a blank/unsafe id — a slot with no honest file shows its
+     * cover art, never a guessed path.
+     */
+    fun demoVideo(kind: String, id: String): String? {
+        val k = kind.trim().lowercase()
+        val cleanId = id.trim()
+        if (k !in DEMO_VIDEO_KINDS) return null
+        if (cleanId.isBlank() || cleanId.contains('/') ||
+            cleanId.contains('\\') || cleanId.contains("..")
+        ) return null
+        return "demo/$k-$cleanId.mp4"
+    }
 
     /** Extensions in preference order; packs ship WebP (API 26+ safe). */
     val EXTENSIONS = listOf("webp", "jpg", "jpeg", "png")

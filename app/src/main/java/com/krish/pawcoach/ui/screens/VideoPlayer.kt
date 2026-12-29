@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +63,14 @@ import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
+import com.krish.pawcoach.data.PackImagePaths
+import com.krish.pawcoach.platform.AutoDownloads
+import com.krish.pawcoach.platform.MediaEngine
+import com.krish.pawcoach.platform.PackManager
+import com.krish.pawcoach.platform.PackReady
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -486,6 +496,138 @@ fun LessonVideoPlayer(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Demo-video slot (demo-video.all: 23 solvers + 70 commands,
+ * `demo/<kind>-<id>.mp4`). Muted, autoplaying, looping, one tap
+ * to pause/play — no seek/speed chrome for a short demo. While
+ * the pack is absent (placeholder today: generating, not
+ * uploaded) or a file fails to play, [fallback] — the slot's
+ * existing cover art — shows instead, never a blank or an
+ * "arriving" promise. Resolves off the main thread and
+ * re-resolves when a pack lands, so the video swaps in live
+ * over the cover; a missing file boosts the pack, which no-ops
+ * while it is unpublished (AutoDownloads.boost refuses
+ * placeholders) and fronts it once published.
+ */
+@Composable
+fun DemoVideoSlot(
+    kind: String,
+    id: String,
+    title: String,
+    modifier: Modifier = Modifier,
+    fallback: @Composable (Modifier) -> Unit
+) {
+    val context = LocalContext.current
+    val packVersion by PackReady.version.collectAsState()
+    var videoFile by remember(kind, id) { mutableStateOf<File?>(null) }
+    var failed by remember(kind, id) { mutableStateOf(false) }
+    var playing by remember(kind, id) { mutableStateOf(false) }
+    var videoView by remember(kind, id) { mutableStateOf<VideoView?>(null) }
+
+    LaunchedEffect(kind, id, packVersion) {
+        val resolved = withContext(Dispatchers.IO) {
+            PackReady.ensureRefreshed(context)
+            val file = MediaEngine.resolveDemoVideo(context, kind, id)
+            if (file == null &&
+                !PackManager.isInstalled(
+                    context, PackImagePaths.DEMO_VIDEO_PACK_ID
+                )
+            ) {
+                AutoDownloads.boost(
+                    context, PackImagePaths.DEMO_VIDEO_PACK_ID
+                )
+            }
+            file
+        }
+        if (resolved != null) {
+            videoFile = resolved
+            failed = false
+        }
+    }
+
+    // Never keep a demo running behind the owner's back.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, kind, id) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                videoView?.pause()
+                playing = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            videoView?.stopPlayback()
+        }
+    }
+
+    val file = videoFile
+    if (file == null || failed) {
+        fallback(modifier)
+        return
+    }
+
+    Box(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.scrim)
+            .clickable(role = Role.Button) {
+                val view = videoView ?: return@clickable
+                if (playing) {
+                    view.pause()
+                    playing = false
+                } else {
+                    view.start()
+                    playing = true
+                }
+            }
+            .semantics {
+                contentDescription =
+                    "Demo video: $title, tap to " +
+                        if (playing) "pause" else "play"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        key(file.absolutePath) {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).also { view ->
+                        videoView = view
+                        view.setVideoURI(Uri.fromFile(file))
+                        view.setOnPreparedListener { player ->
+                            player.isLooping = true
+                            player.setVolume(0f, 0f)
+                            view.start()
+                            playing = true
+                        }
+                        view.setOnErrorListener { _, _, _ ->
+                            failed = true
+                            playing = false
+                            true
+                        }
+                    }
+                },
+                update = { view -> videoView = view },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (!playing) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center
+            ) {
+                PawIcon(
+                    PawIconName.Play,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary
+                )
             }
         }
     }

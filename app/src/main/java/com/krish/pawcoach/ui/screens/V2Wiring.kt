@@ -190,14 +190,38 @@ internal fun CommandHowToDialog(
                 // (Canvas fallback until that pack uploads).
                 // Boost: the owner opened this command now.
                 if (MediaWiring.hasCommandMedia(command.id)) {
-                    CommandPackImage(
-                        commandId = command.id,
-                        icon = false,
-                        contentDescription = command.name,
-                        title = command.name,
-                        modifier = Modifier.fillMaxWidth().height(180.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                    )
+                    // Demo video slot (demo-video.all placeholder
+                    // until upload): the command cover below is the
+                    // fallback, the muted looping demo swaps in
+                    // live once the pack lands.
+                    val demo = MediaWiring.demoVideoForCommand(command.id)
+                    if (demo != null) {
+                        DemoVideoSlot(
+                            kind = demo.kind,
+                            id = demo.id,
+                            title = command.name,
+                            modifier = Modifier.fillMaxWidth().height(180.dp)
+                                .clip(RoundedCornerShape(14.dp)),
+                            fallback = { slotModifier ->
+                                CommandPackImage(
+                                    commandId = command.id,
+                                    icon = false,
+                                    contentDescription = command.name,
+                                    title = command.name,
+                                    modifier = slotModifier
+                                )
+                            }
+                        )
+                    } else {
+                        CommandPackImage(
+                            commandId = command.id,
+                            icon = false,
+                            contentDescription = command.name,
+                            title = command.name,
+                            modifier = Modifier.fillMaxWidth().height(180.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                 }
                 Text(

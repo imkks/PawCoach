@@ -16,7 +16,10 @@ package com.krish.pawcoach.data
  * covers, category shelves, heroes/spots — see [SceneMedia]) is
  * built but upload-pending: its slots resolve scene-first and show
  * the published-pack/Canvas fallback until it publishes, then
- * light up with no call-site change.
+ * light up with no call-site change. `demo-video.all` (93 demo
+ * MP4s: 23 solvers + 70 commands) is generating, not uploaded:
+ * its placeholder entry never queues/boosts and demo slots keep
+ * their cover art until it publishes (see [demoVideoForLesson]).
  */
 object MediaWiring {
 
@@ -208,6 +211,51 @@ object MediaWiring {
     fun hasCommandMedia(commandId: String): Boolean =
         hasPublishedCommandMedia(commandId) ||
             SceneMedia.hasCommandCover(commandId)
+
+    /** One demo video in demo-video.all: kind "solver"/"command" + core-pack id. */
+    data class DemoVideoRef(val kind: String, val id: String) {
+        /** Pack-relative path, e.g. demo/solver-solver-biting.mp4. */
+        val relativePath: String?
+            get() = PackImagePaths.demoVideo(kind, id)
+    }
+
+    /**
+     * Demo for a solver, or null. All 23 core-pack solvers ship one
+     * (the same exact set as solver-media.all), so the guard is
+     * [solverMediaIds]: an unknown solver reserves no slot.
+     */
+    fun demoVideoForSolver(solverId: String): DemoVideoRef? =
+        if (hasSolverMedia(solverId)) DemoVideoRef("solver", solverId) else null
+
+    /**
+     * Demo for a command, or null. All 70 core-pack commands ship
+     * one (48 woofz-media + 22 scene covers = [hasCommandMedia]).
+     */
+    fun demoVideoForCommand(commandId: String): DemoVideoRef? =
+        if (hasCommandMedia(commandId)) DemoVideoRef("command", commandId) else null
+
+    /**
+     * Demo for a session intro, or null to skip the slot honestly
+     * (no placeholder, no guessed video). A lesson maps only when
+     * the pack itself links it: a solver protocol day built from
+     * this lesson (ProtocolDay.lessonId, 78 lessons; first solver
+     * in pack order wins the 2 lessons two solvers share), else a
+     * command whose name is exactly the lesson title (12 lessons,
+     * unambiguous names only — "Touch (The Hand Target)" etc. ship
+     * twice and never map by name). The other ~1,019 lessons have
+     * no demo and show their cover/step art as before.
+     */
+    fun demoVideoForLesson(lesson: Lesson, content: ContentPack): DemoVideoRef? {
+        content.solvers.firstOrNull { solver ->
+            solver.protocol.any { it.lessonId == lesson.id }
+        }?.let { return demoVideoForSolver(it.id) }
+        val title = lesson.title.trim()
+        if (title.isBlank()) return null
+        val matches = content.commands.filter {
+            it.name.trim().equals(title, ignoreCase = true)
+        }
+        return matches.singleOrNull()?.let { demoVideoForCommand(it.id) }
+    }
 
     /** True when this article's cover/thumb is published (health or certificate). */
     fun hasPublishedArticleMedia(articleId: String): Boolean =

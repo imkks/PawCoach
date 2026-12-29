@@ -748,6 +748,32 @@ text = "Start Day 1.",
             }
         }
 
+        // Demo video (demo-video.all, placeholder until upload):
+        // cover art until the pack lands, then muted looping demo.
+        // Gated with the protocol details — a technique demo must
+        // not bypass the red-flag check / referral acknowledgement.
+        if (protocolDetailsVisible) {
+            MediaWiring.demoVideoForSolver(solver.id)?.let { demo ->
+                item(key = "demo-video") {
+                    DemoVideoSlot(
+                        kind = demo.kind,
+                        id = demo.id,
+                        title = solver.title,
+                        modifier = Modifier.fillMaxWidth().height(200.dp)
+                            .clip(RoundedCornerShape(16.dp)),
+                        fallback = { slotModifier ->
+                            SolverPackImage(
+                                solverId = solver.id,
+                                title = solver.title,
+                                boostOnMissing = false,
+                                modifier = slotModifier
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
         item(key = "protocol-head") {
             Column {
                 NotebookHead(

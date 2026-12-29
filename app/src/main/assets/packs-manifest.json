@@ -1028,6 +1028,22 @@
    "sha256": "9c6e7d5fa5ea46f1b1e994b82a13a8425db9af572672a606118a5d5a95574b4f"
   },
   {
+   "id": "demo-video.all",
+   "name": "Demo videos",
+   "contentType": "demo_video",
+   "source": "pawcoach",
+   "itemCount": "93 demo videos: 23 solvers + 70 commands (demo/<kind>-<id>.mp4)",
+   "locales": "shared",
+   "mediaTypes": "mp4",
+   "estSizeMb": null,
+   "delivery": "cdn-one-time",
+   "freeOrPremium": "free",
+   "priority": "P0",
+   "status": "placeholder - demo videos generating, upload pending",
+   "version": "0.1.0-placeholder",
+   "sha256": ""
+  },
+  {
    "id": "breed-media.all",
    "name": "Breed photos",
    "contentType": "breed_media",

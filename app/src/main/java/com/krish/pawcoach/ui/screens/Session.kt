@@ -326,6 +326,11 @@ fun SessionScreen(
                     if (page < steps.size) {
                         StepPage(
                             lesson = lesson,
+                            demoVideo = remember(lesson.id, ui.content) {
+                                MediaWiring.demoVideoForLesson(
+                                    lesson, ui.content
+                                )
+                            },
                             lessonId = lesson.id,
                             step = steps[page],
                             stepIndex = page,
@@ -535,6 +540,8 @@ private fun LessonIntro(lesson: Lesson) {
 @Composable
 private fun StepPage(
     lesson: Lesson,
+    /** Mapped demo (solver/command) for the intro, null = skip honestly. */
+    demoVideo: MediaWiring.DemoVideoRef? = null,
     lessonId: String,
     step: LessonStep,
     stepIndex: Int,
@@ -560,7 +567,29 @@ private fun StepPage(
         // Session intro (first step) for a Woofz lesson: no step
         // media exists, so the programme cover is the hero instead
         // of a motif dog; later steps keep the step slot.
-        if (stepIndex == 0 &&
+        if (stepIndex == 0 && demoVideo != null) {
+            // Session intro demo (demo-video.all placeholder until
+            // upload): mapped solver/command demo, muted looping;
+            // the lesson cover is the fallback until it lands.
+            // Unmapped lessons skip this slot entirely below.
+            DemoVideoSlot(
+                kind = demoVideo.kind,
+                id = demoVideo.id,
+                title = lesson.title,
+                modifier = Modifier.fillMaxWidth().height(220.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+                fallback = { slotModifier ->
+                    LessonOrProgrammeCoverPackImage(
+                        lessonId = lessonId,
+                        programmeId = lesson.programmeId,
+                        contentDescription = lesson.title,
+                        title = lesson.title,
+                        boostOnMissing = false,
+                        modifier = slotModifier
+                    )
+                }
+            )
+        } else if (stepIndex == 0 &&
             !MediaWiring.hasPublishedLessonMedia(lesson.programmeId) &&
             MediaWiring.coverForLesson(lessonId, lesson.programmeId) != null
         ) {

@@ -474,6 +474,28 @@ class MediaEngine {
         )
 
         /**
+         * Demo video from demo-video.all (`demo/<kind>-<id>.mp4`,
+         * kind "solver" x23 / "command" x70; pack generating, not
+         * uploaded yet). Null while the pack is absent — the slot
+         * keeps its existing cover art — and null for an unknown
+         * kind/id (PackImagePaths.demoVideo). Disk I/O: call off
+         * the main thread.
+         */
+        fun resolveDemoVideo(
+            context: Context,
+            kind: String,
+            id: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.DEMO_VIDEO_PACK_ID
+        ): File? {
+            val relative = com.krish.pawcoach.data.PackImagePaths
+                .demoVideo(kind, id) ?: return null
+            return resolveInPacks(context, packId) { packDir ->
+                File(packDir, relative)
+                    .takeIf { it.isFile && it.length() > 0L }
+            }
+        }
+
+        /**
          * First existing file among [relativeCandidates] in [packId]'s
          * pack (or any installed pack). Exact path first, then a
          * case-insensitive match within the same folder, so a pack

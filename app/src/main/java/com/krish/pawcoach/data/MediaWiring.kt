@@ -212,27 +212,80 @@ object MediaWiring {
         hasPublishedCommandMedia(commandId) ||
             SceneMedia.hasCommandCover(commandId)
 
-    /** One demo video in demo-video.all: kind "solver"/"command" + core-pack id. */
-    data class DemoVideoRef(val kind: String, val id: String) {
-        /** Pack-relative path, e.g. demo/solver-solver-biting.mp4. */
+    /**
+     * One demo video in demo-video.all. The published pack ships
+     * movement-named files (`demo/<movement>.mp4`, 88 clips), not
+     * `demo/<kind>-<id>.mp4`, so [file] is the movement name from
+     * the maps below; no repack needed.
+     */
+    data class DemoVideoRef(
+        val kind: String, val id: String, val file: String? = null
+    ) {
+        /** Pack-relative path, e.g. demo/barking-quiet.mp4. */
         val relativePath: String?
-            get() = PackImagePaths.demoVideo(kind, id)
+            get() = file?.let { "demo/$it.mp4" }
     }
 
-    /**
-     * Demo for a solver, or null. All 23 core-pack solvers ship one
-     * (the same exact set as solver-media.all), so the guard is
-     * [solverMediaIds]: an unknown solver reserves no slot.
-     */
-    fun demoVideoForSolver(solverId: String): DemoVideoRef? =
-        if (hasSolverMedia(solverId)) DemoVideoRef("solver", solverId) else null
+    /** Solver id -> movement file in demo-video.all (8 of 23). */
+    val demoFileForSolverId: Map<String, String> = mapOf(
+        "wz-solver-d7778884-4163-4866-9162-abdd602e75a1" to "barking-quiet",
+        "wz-solver-00ddcbb7-12e1-452b-859c-66ca88c2d0f0" to "doorbell-calm",
+        "wz-solver-e2dc6e0d-131e-435d-bbde-b6f935fc59a4" to "alone-anxiety-settle",
+        "wz-solver-69dbfe21-d016-4c1d-b9cf-3a8641c0afa5" to "chewing-redirect",
+        "wz-solver-9b0678ef-76ec-426b-bcb8-7317a32a8a54" to "leash-reactivity-calm",
+        "wz-solver-cee3390d-a961-429e-b318-532c21eb5599" to "resource-guarding-trade",
+        "solver-toilet" to "toilet-puppy-pad",
+        "solver-jumping" to "jumping-greeting"
+    )
+
+    /** Command id -> movement file in demo-video.all (28 of 70). */
+    val demoFileForCommandId: Map<String, String> = mapOf(
+        "wz-cmd-549dce1a-5801-4196-82cc-4cc092a24784" to "high-five",
+        "wz-cmd-eac6609f-74eb-4110-8f24-50de1cc864ae" to "touch-target-hand",
+        "wz-cmd-a83cc3cc-914e-44b8-b84e-b50aff3916bf" to "sit-pretty",
+        "wz-cmd-ecfa5205-41a4-46bd-b2c1-e9462d289c80" to "recall-come",
+        "wz-cmd-d5541571-890b-4fdb-962c-12e2e2e08601" to "stay",
+        "wz-cmd-f64101cf-5940-4419-ab8a-f43fa08f3b42" to "hide-under-blanket",
+        "wz-cmd-45b228e3-142b-4439-8ab0-1f8ba156eb43" to "down",
+        "wz-cmd-114cd421-5048-4dfb-9b4c-5d2bbe228238" to "kiss-nose",
+        "wz-cmd-78a058c6-cbca-4d59-8576-c9171dbb86ca" to "stand-hind-legs",
+        "wz-cmd-26c1af6a-2b47-4bce-a649-069955ae2c99" to "bow-stretch",
+        "wz-cmd-d847d9f5-52e5-4780-ab09-0ddc67c26809" to "leave-it",
+        "wz-cmd-a6205a29-5420-495c-bd73-072cf0fddfef" to "hug-leg",
+        "wz-cmd-0c3b965f-43d7-412d-9699-9c5045e63dad" to "drop-it",
+        "wz-cmd-f3cbf390-8513-4280-a69d-fdef7d12479f" to "spin",
+        "wz-cmd-7a554be0-c349-408e-a6b5-c717e691d423" to "place-bed",
+        "wz-cmd-6d2748c2-9684-4a07-bf85-67adf7458838" to "roll-over",
+        "wz-cmd-aebfce78-0b8c-46aa-95b0-cf8a6367fc7a" to "sleep-roll",
+        "wz-cmd-1f9ac119-9a42-44b5-87f8-9bad00c0ada7" to "fetch-bring",
+        "wz-cmd-c08c9576-5ca0-4bd3-9cf5-cbd2a486b010" to "jump-arms",
+        "wz-cmd-f49cc4f3-841c-47ac-8e58-838c2c430c3e" to "jump-through-arms",
+        "wz-cmd-9e0d62f9-4778-450b-9741-a14d9000aff4" to "jump-over-leg",
+        "wz-cmd-179ae040-f072-4c07-b7e9-efaa822c066f" to "fetch-slippers",
+        "wz-cmd-ef9ae0fd-bda8-4321-864d-d8a4bb607c9c" to "heel-walking",
+        "wz-cmd-e3559327-2913-4336-913e-e9a4caae8ad8" to "find-hidden-treat-cup",
+        "wz-cmd-2a8eb233-34e8-482e-b0bb-42f1981ac110" to "wait-at-door",
+        "wz-cmd-feae343c-02c6-4964-a6c5-504968221f95" to "settle-on-mat",
+        "wz-cmd-12960366-f6d5-4c9e-b664-146b40f0ca41" to "close-door",
+        "wz-cmd-fa39bb19-4416-4010-8a49-f9ddf2104f38" to "crate-training-settle"
+    )
 
     /**
-     * Demo for a command, or null. All 70 core-pack commands ship
-     * one (48 woofz-media + 22 scene covers = [hasCommandMedia]).
+     * Demo for a solver, or null when no honest clip maps to it
+     * (slot keeps cover art; never a wrong/guessed video). The
+     * other 52 pack clips are trick/care movements with no
+     * solver/command slot in core-pack.
      */
+    fun demoVideoForSolver(solverId: String): DemoVideoRef? =
+        demoFileForSolverId[solverId]?.let {
+            DemoVideoRef("solver", solverId, it)
+        }
+
+    /** Demo for a command, or null when unmapped (see above). */
     fun demoVideoForCommand(commandId: String): DemoVideoRef? =
-        if (hasCommandMedia(commandId)) DemoVideoRef("command", commandId) else null
+        demoFileForCommandId[commandId]?.let {
+            DemoVideoRef("command", commandId, it)
+        }
 
     /**
      * Demo for a session intro, or null to skip the slot honestly

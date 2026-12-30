@@ -41,25 +41,39 @@ class DemoVideoTest {
     }
 
     @Test
-    fun all93DemosResolveToDemoPackPaths() {
+    fun mappedDemosResolveToMovementPackPaths() {
         assertEquals(23, pack.solvers.size)
         assertEquals(70, pack.commands.size)
         assertEquals(PackImagePaths.DEMO_VIDEO_PACK_ID, "demo-video.all")
         assertEquals(listOf("solver", "command"), PackImagePaths.DEMO_VIDEO_KINDS)
+        // Pack ships demo/<movement>.mp4: 36 honest mappings
+        // (8 solvers + 28 commands); unmapped slots return null.
+        assertEquals(8, MediaWiring.demoFileForSolverId.size)
+        assertEquals(28, MediaWiring.demoFileForCommandId.size)
         for (solver in pack.solvers) {
             val demo = MediaWiring.demoVideoForSolver(solver.id)
-            assertNotNull(solver.id, demo)
-            assertEquals("demo/solver-${solver.id}.mp4", demo!!.relativePath)
-            assertEquals(
-                "demo/solver-${solver.id}.mp4",
-                PackImagePaths.demoVideo("solver", solver.id)
-            )
+            val file = MediaWiring.demoFileForSolverId[solver.id]
+            if (file == null) assertNull(solver.id, demo)
+            else assertEquals("demo/$file.mp4", demo!!.relativePath)
         }
         for (command in pack.commands) {
             val demo = MediaWiring.demoVideoForCommand(command.id)
-            assertNotNull(command.id, demo)
-            assertEquals("demo/command-${command.id}.mp4", demo!!.relativePath)
+            val file = MediaWiring.demoFileForCommandId[command.id]
+            if (file == null) assertNull(command.id, demo)
+            else assertEquals("demo/$file.mp4", demo!!.relativePath)
         }
+        assertEquals(
+            "demo/barking-quiet.mp4",
+            MediaWiring.demoVideoForSolver(
+                "wz-solver-d7778884-4163-4866-9162-abdd602e75a1"
+            )!!.relativePath
+        )
+        assertEquals(
+            "demo/down.mp4",
+            MediaWiring.demoVideoForCommand(
+                "wz-cmd-45b228e3-142b-4439-8ab0-1f8ba156eb43"
+            )!!.relativePath
+        )
         assertEquals(
             "demo/solver-solver-biting.mp4",
             PackImagePaths.demoVideo("solver", "solver-biting")
@@ -81,10 +95,10 @@ class DemoVideoTest {
         // 78 lessons a solver protocol day links to + 10 more whose
         // title is exactly one command's name; the other 1,019
         // lessons skip the intro slot honestly.
-        assertEquals(88, mapped.size)
-        assertEquals(78, mapped.count { it.second.kind == "solver" })
-        assertEquals(10, mapped.count { it.second.kind == "command" })
-        assertEquals(1019, pack.lessons.size - mapped.size)
+        assertEquals(35, mapped.size)
+        assertEquals(26, mapped.count { it.second.kind == "solver" })
+        assertEquals(9, mapped.count { it.second.kind == "command" })
+        assertEquals(1072, pack.lessons.size - mapped.size)
         // Every mapped demo is a real solver/command in the pack.
         val solverIds = pack.solvers.map { it.id }.toSet()
         val commandIds = pack.commands.map { it.id }.toSet()
@@ -98,28 +112,16 @@ class DemoVideoTest {
         val sit = pack.lesson("gd-lesson-lesson_sit")!!
         assertEquals(
             MediaWiring.DemoVideoRef(
-                "command", "wz-cmd-a83cc3cc-914e-44b8-b84e-b50aff3916bf"
+                "command", "wz-cmd-a83cc3cc-914e-44b8-b84e-b50aff3916bf",
+                "sit-pretty"
             ),
             MediaWiring.demoVideoForLesson(sit, pack)
         )
-        // Solver link wins over an exact-title command match.
+        // Linked solver with no mapped clip: no slot.
         val calm = pack.lesson(
             "wz-lesson-d42aeab0-f2ed-41de-b975-9cf1a2ce4114"
         )!!
-        assertEquals(
-            MediaWiring.DemoVideoRef(
-                "solver", "wz-solver-911f7ed7-3c36-4749-997a-df8c030cc24f"
-            ),
-            MediaWiring.demoVideoForLesson(calm, pack)
-        )
-        // A lesson two solvers share maps to the first in pack order.
-        val potty = pack.lesson(
-            "wz-lesson-69b7a5b8-2046-40fe-9727-cfadbbedc57f"
-        )!!
-        assertEquals(
-            "wz-solver-889179e2-de4c-4519-93b3-d574fae0bf34",
-            MediaWiring.demoVideoForLesson(potty, pack)?.id
-        )
+        assertNull(MediaWiring.demoVideoForLesson(calm, pack))
         // Unmapped lesson: no slot, no guessed video.
         val goodDog = pack.lesson("gd-lesson-lesson_good_dog")!!
         assertNull(MediaWiring.demoVideoForLesson(goodDog, pack))

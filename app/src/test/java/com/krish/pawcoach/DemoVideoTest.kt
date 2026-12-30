@@ -15,17 +15,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * demo-video.all placeholder wiring (2026-12-29). 93 own MP4s are
- * being generated (23 solvers + 70 commands,
- * `demo/<kind>-<id>.mp4`) but the pack is not uploaded, so the
- * manifest entry stays a placeholder: ready stays 15, the pack
- * never queues or boosts, and demo slots (solver detail behind
- * the safety gate, command how-to dialog, mapped session intro)
- * keep their existing cover art. Publishing flips version to
- * 1.0.0 with a real checksum (ready 15 -> 16, count tests updated
- * in that same flip) and the slots light up with no call-site
- * change. These tests pin the paths, the lesson mapping, the
- * placeholder posture and the queue exclusion.
+ * demo-video.all published wiring. Pack live on R2 2026-12-30:
+ * 88 clips, 11,184,811 B, sha256 62fad9d8...0de6, ready 16.
+ * Slots: solver detail behind safety gate, command dialog,
+ * mapped session intro.
  */
 class DemoVideoTest {
 
@@ -133,31 +126,30 @@ class DemoVideoTest {
     }
 
     @Test
-    fun manifestPlaceholderNeverQueuesOrBoostsReadyStays15() {
+    fun manifestPublishedQueuesAndBoostsReady16() {
         val entry = manifest.byId("demo-video.all")
         assertNotNull(entry)
         entry!!
-        assertTrue(entry.isPlaceholder)
-        assertEquals("", entry.sha256)
-        assertEquals("0.1.0-placeholder", entry.version)
+        assertFalse(entry.isPlaceholder)
+        assertEquals(
+            "62fad9d8a743238765b4f5f7d6bb42a7b5c5b091621f687b05f5ecd5e0420de6",
+            entry.sha256
+        )
+        assertEquals("1.0.0", entry.version)
         assertEquals("mp4", entry.mediaTypes)
         assertEquals("demo_video", entry.contentType)
-        assertNull(entry.estSizeMb)
-        assertTrue(entry.itemCount.contains("23 solvers + 70 commands"))
-        assertTrue(entry.status.contains("placeholder"))
-        // Built-in catalogue carries the same placeholder row.
-        val builtIn = PackRegistry.builtIn().byId("demo-video.all")
-        assertNotNull(builtIn)
-        assertTrue(builtIn!!.isPlaceholder)
-        assertEquals("demo_video", builtIn.contentType)
-        // Ready count unchanged by the placeholder.
+        assertEquals(10.67, entry.estSizeMb!!, 0.001)
+        assertTrue(entry.itemCount.contains("88 demo videos"))
+        assertTrue(entry.status.contains("published on Cloudflare R2"))
+        assertEquals(
+            "https://pub-9795bd2cdfde40f59e838bdbbfb4f603.r2.dev/packs/demo-video.all/1.0.0.zip",
+            entry.downloadUrl("https://pub-9795bd2cdfde40f59e838bdbbfb4f603.r2.dev/packs/")
+        )
         val ready = manifest.downloadable().filter { !it.isPlaceholder }
-        assertEquals(15, ready.size)
-        assertFalse(ready.any { it.id == "demo-video.all" })
-        // Never queues, never boosts, not an image-front pack —
-        // even when a visible slot asks for it by name.
-        assertFalse(AutoDownloadPlanner.isAutoDownloadable(entry))
-        assertFalse(AutoDownloadPlanner.isBoostable(entry))
+        assertEquals(16, ready.size)
+        assertTrue(ready.any { it.id == "demo-video.all" })
+        assertTrue(AutoDownloadPlanner.isAutoDownloadable(entry))
+        assertTrue(AutoDownloadPlanner.isBoostable(entry))
         assertFalse(PackImagePaths.isImageOnlyPack(entry))
         val queue = AutoDownloadPlanner.queue(
             entries = manifest.entries,
@@ -167,18 +159,14 @@ class DemoVideoTest {
             frontPackIds = AutoDownloadPlanner.imageFrontPackIds(manifest.entries),
             imagePackIds = AutoDownloadPlanner.imagePackIds(manifest.entries)
         ).map { it.id }
-        assertEquals(15, queue.size)
-        assertFalse("demo-video.all" in queue)
+        assertEquals(16, queue.size)
+        assertTrue("demo-video.all" in queue)
         assertFalse(
             "demo-video.all" in
                 AutoDownloadPlanner.imageFrontPackIds(manifest.entries)
         )
-        assertFalse(
-            "demo-video.all" in
-                AutoDownloadPlanner.imagePackIds(manifest.entries)
-        )
         val progress = AutoDownloadPlanner.progress(manifest.entries, emptySet())
-        assertEquals(15, progress.totalPacks)
+        assertEquals(16, progress.totalPacks)
     }
 
     @Test

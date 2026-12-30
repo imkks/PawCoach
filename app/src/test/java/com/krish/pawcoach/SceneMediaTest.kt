@@ -208,9 +208,9 @@ class SceneMediaTest {
         assertEquals("webp", entry.mediaTypes)
         assertEquals(1.84, entry.estSizeMb!!, 0.001)
         assertTrue(entry.status.contains("published"))
-        // Ready 15 including scene.
+        // Ready 16 including scene + demo-video.
         val ready = manifest.downloadable().filter { !it.isPlaceholder }
-        assertEquals(15, ready.size)
+        assertEquals(16, ready.size)
         assertTrue(ready.any { it.id == "scene-media.all" })
         assertTrue(AutoDownloadPlanner.isAutoDownloadable(entry))
         assertTrue(AutoDownloadPlanner.isBoostable(entry))
@@ -229,7 +229,7 @@ class SceneMediaTest {
             imagePackIds = AutoDownloadPlanner.imagePackIds(manifest.entries)
         ).map { it.id }
         assertTrue("scene-media.all" in queue)
-        assertEquals(15, queue.size)
+        assertEquals(16, queue.size)
         assertTrue(
             "scene-media.all" in
                 AutoDownloadPlanner.imageFrontPackIds(manifest.entries)
@@ -277,7 +277,7 @@ class SceneMediaTest {
             ),
             queue.take(8)
         )
-        assertEquals(15, queue.size)
+        assertEquals(16, queue.size)
         assertEquals(queue.size, queue.toSet().size)
     }
 }

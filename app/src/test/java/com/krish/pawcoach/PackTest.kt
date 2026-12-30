@@ -210,7 +210,7 @@ class PackTest {
         val registry = PackRegistry.parseManifest(manifestFile.readText(Charsets.UTF_8))
         val ready = registry.downloadable().filter { !it.isPlaceholder }
         // 9 GoDog video + health-media + woofz-media + woofz-audio + breed-media + solver-media + scene-media.
-        assertEquals(15, ready.size)
+        assertEquals(16, ready.size)
         assertNotNull(registry.byId("woofz-media.all"))
         assertNotNull(registry.byId("woofz-audio.sfx"))
         assertNotNull(registry.byId("breed-media.all"))

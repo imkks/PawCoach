@@ -117,11 +117,14 @@ class DemoVideoTest {
             ),
             MediaWiring.demoVideoForLesson(sit, pack)
         )
-        // Linked solver with no mapped clip: no slot.
+        // Linked solver unmapped: exact-title command clip wins.
         val calm = pack.lesson(
             "wz-lesson-d42aeab0-f2ed-41de-b975-9cf1a2ce4114"
         )!!
-        assertNull(MediaWiring.demoVideoForLesson(calm, pack))
+        assertEquals(
+            "demo/wait-at-door.mp4",
+            MediaWiring.demoVideoForLesson(calm, pack)!!.relativePath
+        )
         // Unmapped lesson: no slot, no guessed video.
         val goodDog = pack.lesson("gd-lesson-lesson_good_dog")!!
         assertNull(MediaWiring.demoVideoForLesson(goodDog, pack))

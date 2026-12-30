@@ -309,6 +309,9 @@ object MediaWiring {
         "gd-lesson-lesson_muzzle" to "muzzle-training",
         "gd-lesson-lesson_learn_to_be_alone" to "alone-anxiety-settle",
         "gd-lesson-lesson_grooming" to "grooming-brush-calm",
+        // Trust = calm handling / gentle touch all over: own calm-
+        // handling clip, so the old GoDog video row stays hidden.
+        "gd-lesson-lesson_trust" to "grooming-brush-calm",
         "gd-lesson-lesson_pulls_the_leash" to "heel-walking",
         "gd-lesson-lesson_fetch" to "fetch-bring",
         "gd-lesson-lesson_take_drop" to "drop-it",

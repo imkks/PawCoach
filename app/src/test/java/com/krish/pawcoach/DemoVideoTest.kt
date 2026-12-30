@@ -135,7 +135,14 @@ class DemoVideoTest {
             "demo/wait-at-door.mp4",
             MediaWiring.demoVideoForLesson(calm, pack)!!.relativePath
         )
-        // Unmapped lesson: no slot, no guessed video.
+        // Trust (calm handling): own demo mapped, old video hidden.
+        val trust = pack.lesson("gd-lesson-lesson_trust")!!
+        assertEquals(
+            "demo/grooming-brush-calm.mp4",
+            MediaWiring.demoVideoForLesson(trust, pack)!!.relativePath
+        )
+        // Unmapped lesson: no demo slot; Session keeps the old
+        // GoDog Watch-video row for these (Krish, 2026-12-31).
         val goodDog = pack.lesson("gd-lesson-lesson_good_dog")!!
         assertNull(MediaWiring.demoVideoForLesson(goodDog, pack))
     }

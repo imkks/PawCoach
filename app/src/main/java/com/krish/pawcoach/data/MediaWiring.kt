@@ -270,6 +270,84 @@ object MediaWiring {
         "wz-cmd-fa39bb19-4416-4010-8a49-f9ddf2104f38" to "crate-training-settle"
     )
 
+
+    /** Every clip in demo-video.all (88), movement-named. */
+    val allDemoClips: List<String> = listOf("alone-anxiety-settle", "army-crawl-tunnel", "back-up", "balance-treat-on-nose", "balance-treat-paw", "barking-quiet", "bow-stretch", "carry-basket", "carry-leash", "chewing-redirect", "close-door", "close-drawer", "cover-face-shame", "crate-training-settle", "crawl", "crawl-backward", "cross-paws", "dance-spin", "dig-sandbox", "doorbell-calm", "down", "drop-it", "fetch-ball", "fetch-bring", "fetch-keys", "fetch-newspaper", "fetch-phone", "fetch-slippers", "fetch-towel", "figure-eight", "find-hidden-treat-cup", "grooming-brush-calm", "heel-walking", "hide-under-blanket", "high-five", "hug-leg", "hug-object", "jump-arms", "jump-hoop", "jump-over-leg", "jump-rope", "jump-through-arms", "jumping-greeting", "kiss-cheek", "kiss-nose", "leash-reactivity-calm", "leave-it", "limp-paw", "muzzle-training", "nail-trim-paw-handling", "open-door-with-paw", "open-fridge-rope", "orbit-heel", "paw-shake", "peekaboo", "place-bed", "play-bow", "press-light-switch", "push-ball-nose", "push-cart", "put-head-down-beagle", "recall-come", "resource-guarding-trade", "ring-bell", "roll-blanket", "roll-over", "roll-side", "settle-on-mat", "shake-body", "shake-hands-both-paws", "sit-pretty", "skateboard", "sleep-roll", "sneeze-trick", "speak", "spin", "stand-hind-legs", "stay", "tidy-toys", "toilet-puppy-pad", "touch-target-hand", "tug-rope", "turn-circle", "vet-handling-ear-check", "wait-at-door", "wave-both-paws", "wave-paw", "weave-legs")
+
+    /** Clips with no solver/command slot: the Tricks shelf (52). */
+    val trickClips: List<String> get() = allDemoClips.filter {
+        it !in demoFileForSolverId.values && it !in demoFileForCommandId.values
+    }
+
+    fun demoTitle(file: String): String =
+        file.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+
+    /** Pack path for any demo slot; trick id is the movement name. */
+    fun demoRelativePath(kind: String, id: String): String? = when (kind) {
+        "solver" -> demoFileForSolverId[id]?.let { "demo/$it.mp4" }
+        "command" -> demoFileForCommandId[id]?.let { "demo/$it.mp4" }
+        "trick" -> id.takeIf { it in allDemoClips }?.let { "demo/$it.mp4" }
+        else -> null
+    }
+
+    /** GoDog lesson id -> own demo clip (honest movement match). */
+    val demoFileForLessonId: Map<String, String> = mapOf(
+        "gd-lesson-lesson_targeting" to "touch-target-hand",
+        "gd-lesson-lesson_down_new" to "down",
+        "gd-lesson-lesson_down_2" to "down",
+        "gd-lesson-lesson_stay" to "stay",
+        "gd-lesson-lesson_sit_advanced" to "stay",
+        "gd-lesson-lesson_paw_new" to "paw-shake",
+        "gd-lesson-lesson_toilet_advanced" to "toilet-puppy-pad",
+        "gd-lesson-lesson_come_start" to "recall-come",
+        "gd-lesson-lesson_come" to "recall-come",
+        "gd-lesson-lesson_heel" to "heel-walking",
+        "gd-lesson-lesson_dont_jump" to "jumping-greeting",
+        "gd-lesson-lesson_stop_barking" to "barking-quiet",
+        "gd-lesson-lesson_stop_chewing" to "chewing-redirect",
+        "gd-lesson-lesson_stop_eating_from_ground" to "leave-it",
+        "gd-lesson-lesson_muzzle" to "muzzle-training",
+        "gd-lesson-lesson_learn_to_be_alone" to "alone-anxiety-settle",
+        "gd-lesson-lesson_grooming" to "grooming-brush-calm",
+        "gd-lesson-lesson_pulls_the_leash" to "heel-walking",
+        "gd-lesson-lesson_fetch" to "fetch-bring",
+        "gd-lesson-lesson_take_drop" to "drop-it",
+        "gd-lesson-lesson_bring" to "fetch-bring",
+        "gd-lesson-lesson_jump" to "jump-hoop",
+        "gd-lesson-lesson_sit_pretty" to "sit-pretty",
+        "gd-lesson-lesson_tug" to "tug-rope",
+        "gd-lesson-lesson_shame" to "cover-face-shame",
+        "gd-lesson-lesson_hold_on_nose" to "balance-treat-on-nose"
+    )
+
+    /** Own scene key for a command card; never the old black icon. */
+    fun commandSceneKey(commandId: String, name: String): String? {
+        if (SceneMedia.hasCommandCover(commandId)) return null
+        val n = name.lowercase()
+        return when {
+            "sit" in n && "pretty" in n -> "tricks-sit-pretty"
+            "sit" in n -> "obedience-sit"
+            "down" in n -> "obedience-down"
+            "stay" in n -> "obedience-stay"
+            "place" in n -> "obedience-place"
+            "leave" in n -> "obedience-leave-it"
+            "drop" in n || "take" in n -> "obedience-drop-it"
+            "paw" in n || "high five" in n || "touch" in n -> "obedience-paw"
+            "come" in n || "recall" in n || "call-to-front" in n -> "recall-come"
+            "heel" in n || "leash" in n || "walking" in n || "u-turn" in n || "arc" in n -> "leash-heel"
+            "fetch" in n || "slipper" in n || "frisbee" in n -> "tricks-fetch"
+            "jump" in n || "bunny" in n -> "tricks-jump"
+            "nose" in n || "kiss" in n || "secret" in n -> "tricks-nose"
+            "hide" in n || "shame" in n || "bow" in n -> "tricks-paw-face"
+            "name" in n -> "foundations-name"
+            "focus" in n || "lat" in n || "find" in n -> "foundations-targeting"
+            "door" in n || "greet" in n || "floor" in n -> "manners-door-dashing"
+            "calm" in n || "settle" in n -> "manners-calm-settle"
+            "spin" in n || "roll" in n || "snake" in n || "hug" in n -> "tricks-tug"
+            else -> listOf("tricks-fetch","tricks-jump","tricks-nose","tricks-paw-face","tricks-sit-pretty","obedience-sit","obedience-place","recall-come")[(commandId.hashCode() and Int.MAX_VALUE) % 8]
+        }
+    }
+
     /**
      * Demo for a solver, or null when no honest clip maps to it
      * (slot keeps cover art; never a wrong/guessed video). The
@@ -299,6 +377,9 @@ object MediaWiring {
      * no demo and show their cover/step art as before.
      */
     fun demoVideoForLesson(lesson: Lesson, content: ContentPack): DemoVideoRef? {
+        demoFileForLessonId[lesson.id]?.let {
+            return DemoVideoRef("trick", it, it)
+        }
         content.solvers.firstOrNull { solver ->
             solver.protocol.any { it.lessonId == lesson.id }
         }?.let { solver ->

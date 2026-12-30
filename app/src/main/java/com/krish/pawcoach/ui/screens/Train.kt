@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -123,6 +124,8 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
     var showAllProblems by remember { mutableStateOf(false) }
     var commandFilter by remember { mutableStateOf("Core") }
     var showAllCommands by remember { mutableStateOf(false) }
+    var showAllTricks by remember { mutableStateOf(false) }
+    var selectedTrick by remember { mutableStateOf<String?>(null) }
     var openLibrary by remember { mutableStateOf<String?>(null) }
     var showAllInLibrary by remember { mutableStateOf(false) }
 
@@ -439,6 +442,53 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             }
         }
 
+
+        // Tricks: every own demo clip (88) in one grid; tap plays loop.
+        item(key = "tricks") {
+            Column {
+                ShelfHeader(title = "Tricks", meta = "${MediaWiring.allDemoClips.size}")
+                Spacer(Modifier.height(PawSpacing.sm))
+                val shownTricks = if (showAllTricks) MediaWiring.allDemoClips
+                    else MediaWiring.allDemoClips.take(6)
+                shownTricks.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(PawSpacing.sm)) {
+                        row.forEach { clip ->
+                            Column(
+                                modifier = Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                                    .clickable(role = Role.Button) { selectedTrick = clip }
+                                    .padding(12.dp)
+                                    .semantics { contentDescription = "${MediaWiring.demoTitle(clip)} demo video" }
+                            ) {
+                                Box {
+                                    ScenePackImage(
+                                        sceneKey = MediaWiring.commandSceneKey(clip, MediaWiring.demoTitle(clip)) ?: "tricks-fetch",
+                                        contentDescription = null,
+                                        title = MediaWiring.demoTitle(clip),
+                                        boostOnMissing = false,
+                                        modifier = Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(10.dp))
+                                    )
+                                    Box(
+                                        modifier = Modifier.align(Alignment.BottomEnd).size(24.dp)
+                                            .clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        PawIcon(PawIconName.Play, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(MediaWiring.demoTitle(clip), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(PawSpacing.sm))
+                }
+                ExpandToggle(expanded = showAllTricks, moreLabel = "See all ${MediaWiring.allDemoClips.size}", onToggle = { showAllTricks = !showAllTricks })
+            }
+        }
+
         // Library: everything else, aggregated. Each row is a counted
         // door that opens in place, capped, with See all. Saved lives
         // here too (Dog tab keeps the full saved list); the puppy track
@@ -710,6 +760,21 @@ fun TrainScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         },
         onDismiss = { selectedCommand = null }
     )
+
+    selectedTrick?.let { clip ->
+        AlertDialog(
+            onDismissRequest = { selectedTrick = null },
+            title = { Text(MediaWiring.demoTitle(clip)) },
+            text = {
+                DemoVideoSlot(
+                    kind = "trick", id = clip, title = MediaWiring.demoTitle(clip),
+                    modifier = Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(16.dp)),
+                    fallback = { m -> ScenePackImage(sceneKey = "tricks-fetch", contentDescription = null, title = MediaWiring.demoTitle(clip), modifier = m) }
+                )
+            },
+            confirmButton = { TextButton(onClick = { selectedTrick = null }) { Text("Done") } }
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1606,7 +1671,7 @@ private fun CommandCell(
             }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (MediaWiring.hasPublishedCommandMedia(command.id)) {
+            if (true) {
                 CommandPackImage(
                     commandId = command.id,
                     icon = true,

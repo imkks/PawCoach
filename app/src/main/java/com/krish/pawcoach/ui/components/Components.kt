@@ -1013,8 +1013,8 @@ fun LessonCoverPackImage(
             listOf(PackImagePaths.SCENE_PACK_ID)
         } else emptyList(),
         resolve = { context ->
+            // Own scene art only: old GoDog 3D stills never show.
             sceneKey?.let { MediaEngine.resolveSceneImage(context, it) }
-                ?: MediaEngine.resolveLessonImage(context, lessonId, packId)
         },
         contentDescription = contentDescription,
         modifier = modifier,
@@ -1088,17 +1088,15 @@ fun CommandPackImage(
     title: String = "",
     boostOnMissing: Boolean = true
 ) {
-    val scene = SceneMedia.hasCommandCover(commandId)
+    val sceneCover = SceneMedia.hasCommandCover(commandId)
+    val sceneKey = MediaWiring.commandSceneKey(commandId, title)
     PackImage(
         imageKey = if (icon) "command-icon:$commandId" else "command:$commandId",
-        packId = if (scene) PackImagePaths.SCENE_PACK_ID
-            else if (MediaWiring.hasPublishedCommandMedia(commandId)) {
-                PackImagePaths.WOOFZ_PACK_ID
-            } else null,
+        packId = PackImagePaths.SCENE_PACK_ID,
         resolve = { context ->
-            if (scene) MediaEngine.resolveSceneCommandImage(context, commandId)
-            else if (icon) MediaEngine.resolveCommandIcon(context, commandId)
-            else MediaEngine.resolveCommandImage(context, commandId)
+            // Own flat-vector art only: old Woofz black icons never show.
+            if (sceneCover) MediaEngine.resolveSceneCommandImage(context, commandId)
+            else sceneKey?.let { MediaEngine.resolveSceneImage(context, it) }
         },
         contentDescription = contentDescription,
         modifier = modifier,

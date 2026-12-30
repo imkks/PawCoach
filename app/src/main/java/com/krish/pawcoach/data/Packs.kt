@@ -434,7 +434,7 @@ object PackImagePaths {
     const val DEMO_VIDEO_PACK_ID = "demo-video.all"
 
     /** Demo kinds that ship in demo-video.all. */
-    val DEMO_VIDEO_KINDS: List<String> = listOf("solver", "command")
+    val DEMO_VIDEO_KINDS: List<String> = listOf("solver", "command", "trick")
 
     /**
      * Demo video inside demo-video.all, e.g.
@@ -450,7 +450,7 @@ object PackImagePaths {
         if (cleanId.isBlank() || cleanId.contains('/') ||
             cleanId.contains('\\') || cleanId.contains("..")
         ) return null
-        return "demo/$k-$cleanId.mp4"
+        return MediaWiring.demoRelativePath(k, cleanId)
     }
 
     /** Extensions in preference order; packs ship WebP (API 26+ safe). */

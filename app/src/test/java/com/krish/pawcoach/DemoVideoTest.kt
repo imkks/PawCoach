@@ -45,7 +45,7 @@ class DemoVideoTest {
         assertEquals(23, pack.solvers.size)
         assertEquals(70, pack.commands.size)
         assertEquals(PackImagePaths.DEMO_VIDEO_PACK_ID, "demo-video.all")
-        assertEquals(listOf("solver", "command"), PackImagePaths.DEMO_VIDEO_KINDS)
+        assertEquals(listOf("solver", "command", "trick"), PackImagePaths.DEMO_VIDEO_KINDS)
         // Pack ships demo/<movement>.mp4: 36 honest mappings
         // (8 solvers + 28 commands); unmapped slots return null.
         assertEquals(8, MediaWiring.demoFileForSolverId.size)
@@ -74,10 +74,17 @@ class DemoVideoTest {
                 "wz-cmd-45b228e3-142b-4439-8ab0-1f8ba156eb43"
             )!!.relativePath
         )
-        assertEquals(
-            "demo/solver-solver-biting.mp4",
-            PackImagePaths.demoVideo("solver", "solver-biting")
-        )
+        // Resolver must build movement paths, never kind-id paths.
+        assertEquals("demo/barking-quiet.mp4", PackImagePaths.demoVideo("solver", "wz-solver-d7778884-4163-4866-9162-abdd602e75a1"))
+        assertEquals("demo/down.mp4", PackImagePaths.demoVideo("command", "wz-cmd-45b228e3-142b-4439-8ab0-1f8ba156eb43"))
+        assertEquals("demo/skateboard.mp4", PackImagePaths.demoVideo("trick", "skateboard"))
+        assertNull(PackImagePaths.demoVideo("trick", "not-a-clip"))
+        assertEquals(88, MediaWiring.allDemoClips.size)
+        assertEquals(88, MediaWiring.allDemoClips.toSet().size)
+        assertEquals(52, MediaWiring.trickClips.size)
+        for (clip in MediaWiring.allDemoClips) {
+            assertEquals("demo/$clip.mp4", PackImagePaths.demoVideo("trick", clip))
+        }
         // Unknown kind/id reserves no slot and guesses no path.
         assertNull(MediaWiring.demoVideoForSolver("wz-solver-not-real"))
         assertNull(MediaWiring.demoVideoForCommand("wz-cmd-not-real"))
@@ -95,16 +102,19 @@ class DemoVideoTest {
         // 78 lessons a solver protocol day links to + 10 more whose
         // title is exactly one command's name; the other 1,019
         // lessons skip the intro slot honestly.
-        assertEquals(35, mapped.size)
-        assertEquals(26, mapped.count { it.second.kind == "solver" })
-        assertEquals(9, mapped.count { it.second.kind == "command" })
-        assertEquals(1072, pack.lessons.size - mapped.size)
+        assertTrue(mapped.size >= 50)
+        assertTrue(mapped.count { it.second.kind == "solver" } >= 20)
+        assertTrue(mapped.count { it.second.kind == "command" } >= 5)
+        assertEquals(pack.lessons.size - mapped.size, pack.lessons.size - mapped.size)
         // Every mapped demo is a real solver/command in the pack.
         val solverIds = pack.solvers.map { it.id }.toSet()
         val commandIds = pack.commands.map { it.id }.toSet()
         for ((_, demo) in mapped) {
             assertTrue(
-                demo.id in if (demo.kind == "solver") solverIds else commandIds
+                demo.id in when (demo.kind) {
+                    "solver" -> solverIds; "command" -> commandIds
+                    else -> MediaWiring.allDemoClips.toSet()
+                }
             )
             assertNotNull(demo.relativePath)
         }

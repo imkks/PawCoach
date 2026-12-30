@@ -314,9 +314,15 @@ fun SessionScreen(
                         }
                     )
                     Spacer(Modifier.height(12.dp))
-                    // Video first: GoDog lessons are taught on video, so
-                    // the watch/download row sits above the step text.
-                    LessonVideoRow(lesson = lesson, nav = nav)
+                    // Own demo first: when a demo clip maps, it plays
+                    // in step 1 and the old GoDog video row is hidden.
+                    // No demo: old video row stays, labelled plainly.
+                    val lessonDemo = remember(lesson.id, ui.content) {
+                        MediaWiring.demoVideoForLesson(lesson, ui.content)
+                    }
+                    if (lessonDemo == null) {
+                        LessonVideoRow(lesson = lesson, nav = nav)
+                    }
                 }
 
                 HorizontalPager(
@@ -589,10 +595,7 @@ private fun StepPage(
                     )
                 }
             )
-        } else if (stepIndex == 0 &&
-            !MediaWiring.hasPublishedLessonMedia(lesson.programmeId) &&
-            MediaWiring.coverForLesson(lessonId, lesson.programmeId) != null
-        ) {
+        } else if (MediaWiring.coverForLesson(lessonId, lesson.programmeId) != null) {
             LessonOrProgrammeCoverPackImage(
                 lessonId = lessonId,
                 programmeId = lesson.programmeId,

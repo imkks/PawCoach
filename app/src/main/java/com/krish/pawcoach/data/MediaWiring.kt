@@ -226,7 +226,7 @@ object MediaWiring {
             get() = file?.let { "demo/$it.mp4" }
     }
 
-    /** Solver id -> movement file in demo-video.all (8 of 23). */
+    /** Solver id -> movement file in demo-video.all (17 of 23). */
     val demoFileForSolverId: Map<String, String> = mapOf(
         "wz-solver-d7778884-4163-4866-9162-abdd602e75a1" to "barking-quiet",
         "wz-solver-00ddcbb7-12e1-452b-859c-66ca88c2d0f0" to "doorbell-calm",
@@ -235,14 +235,22 @@ object MediaWiring {
         "wz-solver-9b0678ef-76ec-426b-bcb8-7317a32a8a54" to "leash-reactivity-calm",
         "wz-solver-cee3390d-a961-429e-b318-532c21eb5599" to "resource-guarding-trade",
         "solver-toilet" to "toilet-puppy-pad",
-        "solver-jumping" to "jumping-greeting"
+        "solver-jumping" to "jumping-greeting",
+        "wz-solver-92d0c8b3-3c00-4a0d-a611-8ebcf98166af" to "barking-quiet",
+        "wz-solver-d90763ee-b1d9-4eb1-95b3-4924f8e8a1b4" to "barking-quiet",
+        "wz-solver-d64d828e-c4df-4c0d-a18b-b33d8ab79c17" to "leash-reactivity-calm",
+        "wz-solver-911f7ed7-3c36-4749-997a-df8c030cc24f" to "heel-walking",
+        "wz-solver-f8746504-26e5-4199-9ff3-2cac99f32da3" to "heel-walking",
+        "wz-solver-59ed5636-3ae7-4586-b672-93770197b2ca" to "alone-anxiety-settle",
+        "wz-solver-889179e2-de4c-4519-93b3-d574fae0bf34" to "toilet-puppy-pad",
+        "wz-solver-53ab57da-d46e-45d4-8cbc-0a70937197fb" to "leash-reactivity-calm",
+        "wz-solver-550c9c90-f872-4596-9196-3ae68fa25841" to "leash-reactivity-calm"
     )
 
-    /** Command id -> movement file in demo-video.all (28 of 70). */
+    /** Command id -> movement file in demo-video.all (52 of 70; Sit unmapped: sit-pretty is Bunny/beg, not Sit). */
     val demoFileForCommandId: Map<String, String> = mapOf(
         "wz-cmd-549dce1a-5801-4196-82cc-4cc092a24784" to "high-five",
         "wz-cmd-eac6609f-74eb-4110-8f24-50de1cc864ae" to "touch-target-hand",
-        "wz-cmd-a83cc3cc-914e-44b8-b84e-b50aff3916bf" to "sit-pretty",
         "wz-cmd-ecfa5205-41a4-46bd-b2c1-e9462d289c80" to "recall-come",
         "wz-cmd-d5541571-890b-4fdb-962c-12e2e2e08601" to "stay",
         "wz-cmd-f64101cf-5940-4419-ab8a-f43fa08f3b42" to "hide-under-blanket",
@@ -267,14 +275,39 @@ object MediaWiring {
         "wz-cmd-2a8eb233-34e8-482e-b0bb-42f1981ac110" to "wait-at-door",
         "wz-cmd-feae343c-02c6-4964-a6c5-504968221f95" to "settle-on-mat",
         "wz-cmd-12960366-f6d5-4c9e-b664-146b40f0ca41" to "close-door",
-        "wz-cmd-fa39bb19-4416-4010-8a49-f9ddf2104f38" to "crate-training-settle"
+        "wz-cmd-fa39bb19-4416-4010-8a49-f9ddf2104f38" to "crate-training-settle",
+        "wz-cmd-46245dbb-c130-41a2-9713-aa4c93ae6a67" to "sit-pretty",
+        "wz-cmd-130b5fc9-d4eb-4a37-bb05-b37adc624fc5" to "kiss-cheek",
+        "wz-cmd-c55d6573-e7e7-4688-8645-f0aa8c6ce1de" to "weave-legs",
+        "wz-cmd-acab982f-f980-4ebf-9bac-33a358b7a4a3" to "touch-target-hand",
+        "wz-cmd-eef34d02-1434-4bb8-8ebd-99ac55fd9ad0" to "find-hidden-treat-cup",
+        "wz-cmd-3156adb1-4104-41d1-bdfd-eac4c6fcabd7" to "stay",
+        "wz-cmd-01c1b1a5-3610-4d02-a153-7b68d76163e1" to "jumping-greeting",
+        "wz-cmd-b0a22a76-05e5-4191-ad03-c22d1af318e7" to "heel-walking",
+        "wz-cmd-ac2b4136-a0bf-49e6-b541-f4f81148da05" to "stay",
+        "wz-cmd-e62736e8-398a-4513-8a98-8c3a4f19b658" to "barking-quiet",
+        "wz-cmd-0cc08de8-1cb9-40fa-83aa-998e0c1ce288" to "heel-walking",
+        "wz-cmd-364f903c-eea9-41dd-9469-6df7263345ba" to "leave-it",
+        "wz-cmd-824fc41f-0f56-48ed-8ad2-d75104ab00df" to "recall-come",
+        "wz-cmd-85a8379c-8346-4240-b394-79561db1dc94" to "settle-on-mat",
+        "wz-cmd-90f2a237-86ce-4320-94da-fa42090659d2" to "recall-come",
+        "wz-cmd-a1ab3b49-b0e1-4e38-a760-18da00ed3933" to "alone-anxiety-settle",
+        "wz-cmd-a6256eee-313f-49bb-9b6e-a5b93e1e0c5f" to "find-hidden-treat-cup",
+        "wz-cmd-a6f35d97-674c-48ea-bb3b-0b7f94f841e3" to "drop-it",
+        "wz-cmd-b0208f36-5eb1-475a-b6d9-98e514850e4b" to "chewing-redirect",
+        "wz-cmd-c0400d58-e88a-40ac-b50a-30cc87f98db7" to "settle-on-mat",
+        "wz-cmd-c8148ed5-ceca-403e-bbaf-69706bea658f" to "find-hidden-treat-cup",
+        "wz-cmd-cb2a7c1f-595e-4dad-b78f-b22fb8dd5e0c" to "orbit-heel",
+        "wz-cmd-eee07efc-ae54-48fd-b937-182cb903df3b" to "toilet-puppy-pad",
+        "wz-cmd-ef00de2c-e85b-4f9f-b2b6-e5e7853b271e" to "recall-come",
+        "wz-cmd-83fbc594-7271-4166-8785-c61f506195df" to "leash-reactivity-calm"
     )
 
 
     /** Every clip in demo-video.all (88), movement-named. */
     val allDemoClips: List<String> = listOf("alone-anxiety-settle", "army-crawl-tunnel", "back-up", "balance-treat-on-nose", "balance-treat-paw", "barking-quiet", "bow-stretch", "carry-basket", "carry-leash", "chewing-redirect", "close-door", "close-drawer", "cover-face-shame", "crate-training-settle", "crawl", "crawl-backward", "cross-paws", "dance-spin", "dig-sandbox", "doorbell-calm", "down", "drop-it", "fetch-ball", "fetch-bring", "fetch-keys", "fetch-newspaper", "fetch-phone", "fetch-slippers", "fetch-towel", "figure-eight", "find-hidden-treat-cup", "grooming-brush-calm", "heel-walking", "hide-under-blanket", "high-five", "hug-leg", "hug-object", "jump-arms", "jump-hoop", "jump-over-leg", "jump-rope", "jump-through-arms", "jumping-greeting", "kiss-cheek", "kiss-nose", "leash-reactivity-calm", "leave-it", "limp-paw", "muzzle-training", "nail-trim-paw-handling", "open-door-with-paw", "open-fridge-rope", "orbit-heel", "paw-shake", "peekaboo", "place-bed", "play-bow", "press-light-switch", "push-ball-nose", "push-cart", "put-head-down-beagle", "recall-come", "resource-guarding-trade", "ring-bell", "roll-blanket", "roll-over", "roll-side", "settle-on-mat", "shake-body", "shake-hands-both-paws", "sit-pretty", "skateboard", "sleep-roll", "sneeze-trick", "speak", "spin", "stand-hind-legs", "stay", "tidy-toys", "toilet-puppy-pad", "touch-target-hand", "tug-rope", "turn-circle", "vet-handling-ear-check", "wait-at-door", "wave-both-paws", "wave-paw", "weave-legs")
 
-    /** Clips with no solver/command slot: the Tricks shelf (52). */
+    /** Clips with no solver/command slot: the Tricks shelf (49). */
     val trickClips: List<String> get() = allDemoClips.filter {
         it !in demoFileForSolverId.values && it !in demoFileForCommandId.values
     }
@@ -320,7 +353,12 @@ object MediaWiring {
         "gd-lesson-lesson_sit_pretty" to "sit-pretty",
         "gd-lesson-lesson_tug" to "tug-rope",
         "gd-lesson-lesson_shame" to "cover-face-shame",
-        "gd-lesson-lesson_hold_on_nose" to "balance-treat-on-nose"
+        "gd-lesson-lesson_hold_on_nose" to "balance-treat-on-nose",
+        "gd-lesson-lesson_no" to "leave-it",
+        "gd-lesson-lesson_self_control" to "wait-at-door",
+        "gd-lesson-lesson_social_meeting" to "leash-reactivity-calm",
+        "gd-lesson-lesson_road_crossing" to "wait-at-door",
+        "gd-lesson-lesson_walk_without_leach" to "heel-walking"
     )
 
     /** Own scene key for a command card; never the old black icon. */

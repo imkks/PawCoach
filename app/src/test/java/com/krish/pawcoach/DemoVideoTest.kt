@@ -46,10 +46,12 @@ class DemoVideoTest {
         assertEquals(70, pack.commands.size)
         assertEquals(PackImagePaths.DEMO_VIDEO_PACK_ID, "demo-video.all")
         assertEquals(listOf("solver", "command", "trick"), PackImagePaths.DEMO_VIDEO_KINDS)
-        // Pack ships demo/<movement>.mp4: 36 honest mappings
-        // (8 solvers + 28 commands); unmapped slots return null.
-        assertEquals(8, MediaWiring.demoFileForSolverId.size)
-        assertEquals(28, MediaWiring.demoFileForCommandId.size)
+        // Pack ships demo/<movement>.mp4: 69 honest mappings
+        // (17 solvers + 52 commands) + 32 GoDog lessons;
+        // unmapped slots return null (old video/cover kept).
+        assertEquals(17, MediaWiring.demoFileForSolverId.size)
+        assertEquals(52, MediaWiring.demoFileForCommandId.size)
+        assertEquals(32, MediaWiring.demoFileForLessonId.size)
         for (solver in pack.solvers) {
             val demo = MediaWiring.demoVideoForSolver(solver.id)
             val file = MediaWiring.demoFileForSolverId[solver.id]
@@ -81,7 +83,7 @@ class DemoVideoTest {
         assertNull(PackImagePaths.demoVideo("trick", "not-a-clip"))
         assertEquals(88, MediaWiring.allDemoClips.size)
         assertEquals(88, MediaWiring.allDemoClips.toSet().size)
-        assertEquals(52, MediaWiring.trickClips.size)
+        assertEquals(49, MediaWiring.trickClips.size)
         for (clip in MediaWiring.allDemoClips) {
             assertEquals("demo/$clip.mp4", PackImagePaths.demoVideo("trick", clip))
         }
@@ -118,14 +120,40 @@ class DemoVideoTest {
             )
             assertNotNull(demo.relativePath)
         }
-        // Exact-title command mapping (GoDog Sit lesson).
+        // Sit has no true clip yet (sit-pretty is Bunny/beg, not
+        // Sit): lesson + command stay unmapped, old video kept.
         val sit = pack.lesson("gd-lesson-lesson_sit")!!
+        assertNull(MediaWiring.demoVideoForLesson(sit, pack))
+        assertNull(
+            MediaWiring.demoVideoForCommand(
+                "wz-cmd-a83cc3cc-914e-44b8-b84e-b50aff3916bf"
+            )
+        )
         assertEquals(
-            MediaWiring.DemoVideoRef(
-                "command", "wz-cmd-a83cc3cc-914e-44b8-b84e-b50aff3916bf",
-                "sit-pretty"
-            ),
-            MediaWiring.demoVideoForLesson(sit, pack)
+            "demo/sit-pretty.mp4",
+            MediaWiring.demoVideoForCommand(
+                "wz-cmd-46245dbb-c130-41a2-9713-aa4c93ae6a67"
+            )!!.relativePath
+        )
+        // Audit additions: pulling solver, Snake command, Trust-like
+        // lesson fits resolve to movement paths.
+        assertEquals(
+            "demo/heel-walking.mp4",
+            MediaWiring.demoVideoForSolver(
+                "wz-solver-911f7ed7-3c36-4749-997a-df8c030cc24f"
+            )!!.relativePath
+        )
+        assertEquals(
+            "demo/weave-legs.mp4",
+            MediaWiring.demoVideoForCommand(
+                "wz-cmd-c55d6573-e7e7-4688-8645-f0aa8c6ce1de"
+            )!!.relativePath
+        )
+        assertEquals(
+            "demo/wait-at-door.mp4",
+            MediaWiring.demoVideoForLesson(
+                pack.lesson("gd-lesson-lesson_road_crossing")!!, pack
+            )!!.relativePath
         )
         // Linked solver unmapped: exact-title command clip wins.
         val calm = pack.lesson(

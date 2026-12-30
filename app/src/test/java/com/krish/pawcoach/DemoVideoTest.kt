@@ -155,12 +155,12 @@ class DemoVideoTest {
                 pack.lesson("gd-lesson-lesson_road_crossing")!!, pack
             )!!.relativePath
         )
-        // Linked solver unmapped: exact-title command clip wins.
+        // Linked solver now mapped (pulling -> heel): solver wins.
         val calm = pack.lesson(
             "wz-lesson-d42aeab0-f2ed-41de-b975-9cf1a2ce4114"
         )!!
         assertEquals(
-            "demo/wait-at-door.mp4",
+            "demo/heel-walking.mp4",
             MediaWiring.demoVideoForLesson(calm, pack)!!.relativePath
         )
         // Trust (calm handling): own demo mapped, old video hidden.

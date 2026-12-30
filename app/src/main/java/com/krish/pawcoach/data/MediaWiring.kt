@@ -301,7 +301,9 @@ object MediaWiring {
     fun demoVideoForLesson(lesson: Lesson, content: ContentPack): DemoVideoRef? {
         content.solvers.firstOrNull { solver ->
             solver.protocol.any { it.lessonId == lesson.id }
-        }?.let { return demoVideoForSolver(it.id) }
+        }?.let { solver ->
+            demoVideoForSolver(solver.id)?.let { return it }
+        }
         val title = lesson.title.trim()
         if (title.isBlank()) return null
         val matches = content.commands.filter {

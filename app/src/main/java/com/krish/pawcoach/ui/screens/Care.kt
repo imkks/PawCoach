@@ -6,6 +6,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,6 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,12 +51,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.krish.pawcoach.PawViewModel
 import com.krish.pawcoach.data.Logic
+import com.krish.pawcoach.data.MediaWiring
 import com.krish.pawcoach.data.Reminder
 import com.krish.pawcoach.data.WeightEntry
 import com.krish.pawcoach.platform.cancelReminder
@@ -58,13 +66,12 @@ import com.krish.pawcoach.platform.scheduleReminder
 import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
+import com.krish.pawcoach.ui.components.ArticlePackImage
 import com.krish.pawcoach.ui.components.ChipPill
+import com.krish.pawcoach.ui.components.HealthTopicPackImage
 import com.krish.pawcoach.ui.components.EmptyState
-import com.krish.pawcoach.ui.components.LockBadge
-import com.krish.pawcoach.ui.components.PawCard
 import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
-import com.krish.pawcoach.ui.components.ProgressRing
 import com.krish.pawcoach.ui.components.SecondaryButton
 import com.krish.pawcoach.ui.components.SectionTitle
 import com.krish.pawcoach.ui.components.SelectableCard
@@ -72,21 +79,19 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.max
 
-private val Amber = Color(0xFFF59E0B)
-private val Teal = Color(0xFF1B5E5A)
-private val Coral = Color(0xFFE0654F)
 
 private val WellnessQuestions = listOf(
-    "Energy & playfulness" to "How keen is your dog to play and explore?",
-    "Appetite" to "Eating meals with normal enthusiasm?",
-    "Sleep & settling" to "Sleeping through and settling calmly?",
-    "Coat & skin" to "Coat shiny, skin calm, no new itching?",
-    "Mood & sociability" to "Relaxed and friendly with people and dogs?"
+    "Energy" to "Energy?",
+    "Appetite" to "Appetite?",
+    "Sleep" to "Sleep?",
+    "Coat" to "Coat?",
+    "Mood" to "Mood?"
 )
 private val WellnessOptions = listOf("Not great", "Okay", "Good", "Great")
 
 /**
- * Care tab: weekly wellness check-up, reminders with local notifications,
+ * Care tab: weekly check-in (the owner's own answers, never a score),
+ * reminders with local notifications,
  * health diary, weight log, puppy schedule and care reading.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -108,13 +113,14 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         reminderNote = if (granted) {
-            "Reminder saved — we'll nudge you on the day."
+            "Saved."
         } else {
-            "Reminder saved. Notifications are off, so check Care for due dates."
+            "Saved."
         }
     }
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -124,13 +130,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                 Text(
                     text = "Care",
                     style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = dog?.let { "Health, reminders and little check-ins for ${it.name}" }
-                        ?: "Health, reminders and little check-ins",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -139,9 +139,8 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             item {
                 EmptyState(
                     title = "No dog yet",
-                    body = "Add your dog first and Care will track reminders, " +
-                        "weight and wellness for them.",
-                    actionText = "Start the quiz",
+                    body = "7 questions.",
+                    actionText = "Start",
                     onAction = { nav(Route.Onboarding) }
                 )
             }
@@ -159,34 +158,21 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
             .filter { it.dogId == dog.id }
             .sortedBy { it.epochDay }
 
-        // ---- wellness check-up -------------------------------------------
+        // ---- reminders: due today first, then upcoming ----------------------
         item {
-            WellnessCard(
-                dogName = dog.name,
-                historyScores = dogWellness.map { it.score },
-                lastScore = dogWellness.firstOrNull()?.score,
-                lastDate = dogWellness.firstOrNull()?.epochDay,
-                onComplete = { answers -> vm.addWellness(answers) }
-            )
-        }
-
-        // ---- reminders -----------------------------------------------------
-        item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            val open = dogReminders.filter { !it.done }.sortedBy { it.dueEpochDay }
+            val done = dogReminders.filter { it.done }.sortedByDescending { it.dueEpochDay }
+            val dueNow = open.filter { it.dueEpochDay <= today }
+            val upcoming = open.filter { it.dueEpochDay > today }
+            Column {
                 SectionTitle(
                     title = "Reminders",
+                    sceneKey = "care_vet_labrador",
                     actionText = "Add",
                     onAction = { showAddReminder = true }
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Vaccinations, vet visits, grooming — saved on this " +
-                        "phone, with a local nudge on the day.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 if (reminderNote != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = reminderNote!!,
                         style = MaterialTheme.typography.bodyMedium,
@@ -194,31 +180,22 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         fontWeight = FontWeight.Medium
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-
-                val open = dogReminders.filter { !it.done }
-                    .sortedBy { it.dueEpochDay }
-                val done = dogReminders.filter { it.done }
-                    .sortedByDescending { it.dueEpochDay }
-                val dueNow = open.filter { it.dueEpochDay <= today }
-                val upcoming = open.filter { it.dueEpochDay > today }
-
                 if (open.isEmpty() && done.isEmpty()) {
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Nothing scheduled. Add the next vaccination, " +
-                            "groom or vet check so it never sneaks up on you.",
+                        text = "No reminders yet. Tap Add to set one.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (dueNow.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Due now",
+                        text = "Due today · ${dueNow.size}",
                         style = MaterialTheme.typography.titleSmall,
-                        color = Coral,
-                        fontWeight = FontWeight.Bold
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.height(6.dp))
                     dueNow.forEach { reminder ->
                         ReminderRow(
                             reminder = reminder,
@@ -235,15 +212,14 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             }
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
                 }
                 if (upcoming.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Coming up",
+                        text = "Upcoming · ${upcoming.size}",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.height(6.dp))
                     upcoming.forEach { reminder ->
                         ReminderRow(
                             reminder = reminder,
@@ -262,105 +238,38 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                     }
                 }
                 if (done.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "Done",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    done.take(5).forEach { reminder ->
-                        ReminderRow(
-                            reminder = reminder,
-                            today = today,
-                            onToggle = { vm.toggleReminder(reminder.id) },
-                            onDelete = { vm.deleteReminder(reminder.id) }
-                        )
+                    var showDone by remember { mutableStateOf(false) }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { showDone = !showDone }) {
+                        Text(if (showDone) "Less" else "Done · ${done.size}")
                     }
-                }
-                Spacer(Modifier.height(14.dp))
-                PrimaryButton(
-                    text = "Add a reminder",
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = PawIconName.Bell
-                ) { showAddReminder = true }
-            }
-        }
-
-        // ---- health diary -----------------------------------------------------
-        item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(
-                    title = "Health diary",
-                    actionText = "Add note",
-                    onAction = { showAddDiary = true }
-                )
-                Spacer(Modifier.height(10.dp))
-                if (dogDiary.isEmpty()) {
-                    Text(
-                        text = "A two-line note after vet visits, tummy upsets or " +
-                            "new foods makes patterns obvious later. " +
-                            "Start with today's note.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    dogDiary.take(6).forEachIndexed { index, entry ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            PawIcon(
-                                name = PawIconName.Book,
-                                modifier = Modifier.size(24.dp),
-                                tint = Teal
+                    if (showDone) {
+                        done.forEach { reminder ->
+                            ReminderRow(
+                                reminder = reminder,
+                                today = today,
+                                onToggle = { vm.toggleReminder(reminder.id) },
+                                onDelete = { vm.deleteReminder(reminder.id) }
                             )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = entry.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = shortDate(entry.epochDay),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (entry.note.isNotBlank()) {
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = entry.note,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-                        }
-                        if (index < minOf(5, dogDiary.lastIndex)) {
-                            Spacer(Modifier.height(14.dp))
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                SecondaryButton(
-                    text = "Add a diary note",
-                    modifier = Modifier.fillMaxWidth()
-                ) { showAddDiary = true }
             }
         }
 
-        // ---- weight log ----------------------------------------------------------
+        // ---- weight: number + small chart -------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
                 SectionTitle(
-                    title = "Weight log",
+                    title = "Weight",
+                    sceneKey = "care_nutrition_cavalier",
                     actionText = "Add",
                     onAction = { showAddWeight = true }
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 if (dogWeights.isEmpty()) {
                     Text(
-                        text = "Weigh ${dog.name} monthly — ribs you can feel but " +
-                            "not see, and a visible waist from above, is the goal " +
-                            "for most dogs.",
+                        text = "No weight logged yet. Tap Add to log the first.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -370,69 +279,142 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                         Text(
                             text = String.format("%.1f kg", latest.kg),
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "on ${shortDate(latest.epochDay)}",
+                            text = shortDate(latest.epochDay),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (dogWeights.size >= 2) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(8.dp))
                         WeightChart(
                             entries = dogWeights,
-                            modifier = Modifier.fillMaxWidth().height(120.dp)
+                            modifier = Modifier.fillMaxWidth().height(72.dp)
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    dogWeights.asReversed().take(4).forEach { entry ->
-                        Row(
+                    if (dogWeights.size > 1) {
+                        var showHistory by remember { mutableStateOf(false) }
+                        TextButton(onClick = { showHistory = !showHistory }) {
+                            Text(
+                                if (showHistory) "Less"
+                                else "History · ${dogWeights.size}"
+                            )
+                        }
+                        if (showHistory) {
+                            dogWeights.asReversed().forEach { entry ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = shortDate(entry.epochDay),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = String.format("%.1f kg", entry.kg),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- diary: compact rows, full note on tap ----------------------------
+        item {
+            var expandedId by remember(dog.id) { mutableStateOf<String?>(null) }
+            var showAllDiary by remember(dog.id) { mutableStateOf(false) }
+            Column {
+                SectionTitle(
+                    title = "Diary · ${dogDiary.size}",
+                    sceneKey = "care_grooming_bichon",
+                    actionText = "Add",
+                    onAction = { showAddDiary = true }
+                )
+                Spacer(Modifier.height(6.dp))
+                if (dogDiary.isEmpty()) {
+                    Text(
+                        text = "No diary entries yet. Tap Add to write the first.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    (if (showAllDiary) dogDiary else dogDiary.take(6)).forEach { entry ->
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
+                                .clickable {
+                                    expandedId = if (expandedId == entry.id) null else entry.id
+                                }
+                                .padding(vertical = 7.dp)
                         ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = entry.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = shortDate(entry.epochDay),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (entry.note.isNotBlank()) {
+                                Text(
+                                    text = entry.note,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = if (expandedId == entry.id) Int.MAX_VALUE else 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (dogDiary.size > 6) {
+                        TextButton(onClick = { showAllDiary = !showAllDiary }) {
                             Text(
-                                text = shortDate(entry.epochDay),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = String.format("%.1f kg", entry.kg),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
+                                if (showAllDiary) "Less"
+                                else "All ${dogDiary.size}"
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                PrimaryButton(
-                    text = "Log today's weight",
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = PawIconName.Chart
-                ) { showAddWeight = true }
             }
         }
 
+        // ---- wellness check-up -------------------------------------------
+        item {
+            WellnessCard(
+                dogName = dog.name,
+                checkIns = dogWellness.size,
+                lastAnswers = dogWellness.firstOrNull()?.answers.orEmpty(),
+                lastDate = dogWellness.firstOrNull()?.epochDay,
+                onComplete = { answers -> vm.addWellness(answers) }
+            )
+        }
+
         // ---- puppy schedule ---------------------------------------------------------
-        if (ui.content.puppySchedule.isNotEmpty()) {
+        if (dog.ageGroup == "Puppy" && ui.content.puppySchedule.isNotEmpty()) {
             item {
                 var selectedBand by remember(dog.id) { mutableStateOf(0) }
                 val bands = ui.content.puppySchedule
                 val band = bands[selectedBand.coerceIn(0, bands.lastIndex)]
-                PawCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(title = "Puppy schedule")
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "What good weeks look like at each age. " +
-                            "Useful for puppies — and a handy checklist for " +
-                            "filling gaps with older dogs too.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
+                Column {
+                    SectionTitle(title = "Puppy", sceneKey = "puppy_chihuahua")
+                    Spacer(Modifier.height(10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -455,7 +437,7 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             PawIcon(
                                 name = PawIconName.Check,
                                 modifier = Modifier.size(22.dp),
-                                tint = Teal
+                                tint = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
@@ -471,56 +453,109 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
 
         // ---- care reading --------------------------------------------------------------
         item {
-            val careArticles = ui.content.articles.filter { article ->
-                val cat = article.category.lowercase()
-                "care" in cat || "health" in cat || "puppy" in cat
-            }.ifEmpty { ui.content.articles }
+            // Illustrations auto-download and just arrive (P2-6): no
+            // status line here; Settings owns download status.
+            var healthTopic by remember { mutableStateOf("All") }
+            // Reading list: certificate templates are never articles to read.
+            // Health guides stay prominent (first); other care reading follows.
+            val careArticles = ui.content.readingArticles()
+                .filter { article ->
+                    val cat = article.category.lowercase()
+                    "care" in cat || "health" in cat || "puppy" in cat
+                }
+                .sortedByDescending { it.category.lowercase().startsWith("health") }
+                .ifEmpty { ui.content.readingArticles() }
+            val topicOptions = listOf("All", "Vaccination", "Ticks & Fleas", "Deworming")
+            val filteredCare = remember(careArticles, healthTopic) {
+                if (healthTopic == "All") careArticles
+                else careArticles.filter { it.category.contains(healthTopic, ignoreCase = true) }
+            }
+            var showAllGuides by remember { mutableStateOf(false) }
             Column {
-                SectionTitle(title = "Care reading")
-                Spacer(Modifier.height(10.dp))
-                if (careArticles.isEmpty()) {
+                SectionTitle(title = "Guides · ${filteredCare.size}", sceneKey = "care_health_frenchie")
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    topicOptions.forEach { label ->
+                        val count = if (label == "All") careArticles.size
+                        else careArticles.count { it.category.contains(label, ignoreCase = true) }
+                        // Topic icons are published in health-media.all
+                        // (topic_vaccination/ticks/worms.webp) — show
+                        // them in the chip; "All" stays text-only.
+                        val topicIcon = MediaWiring.healthTopicForLabel(label)
+                        ChipPill(
+                            text = "$label · $count",
+                            selected = healthTopic == label,
+                            onClick = { healthTopic = label },
+                            leading = if (topicIcon == null) null else {
+                                {
+                                    HealthTopicPackImage(
+                                        topic = topicIcon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (filteredCare.isEmpty()) {
                     Text(
-                        text = "Care articles will appear here with the full " +
-                            "content pack.",
+                        text = "No guides for this topic. Try All above.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    careArticles.forEach { article ->
-                        PawCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                if (article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium)) {
-                                    nav(Route.Paywall)
-                                } else {
+                    (if (showAllGuides) filteredCare else filteredCare.take(6)).forEach { article ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
                                     nav(Route.ArticleDetail(article.id))
                                 }
-                            }
+                                .padding(vertical = 9.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = article.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        text = "${article.category}  •  ${article.minutes} min read",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                LockBadge(premium = article.premium && !com.krish.pawcoach.platform.FeatureFlags.isPremiumUnlocked(ui.user.premium))
-                                Spacer(Modifier.width(6.dp))
-                                PawIcon(
-                                    name = PawIconName.ChevronRight,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            ArticlePackImage(
+                                articleId = article.id,
+                                contentDescription = null,
+                                thumb = true,
+                                boostOnMissing = false,
+                                modifier = Modifier.size(56.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = article.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "${article.category}  •  ${article.minutes} min",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Spacer(Modifier.width(6.dp))
+                            PawIcon(
+                                name = PawIconName.ChevronRight,
+                                modifier = Modifier.size(22.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Spacer(Modifier.height(12.dp))
+                    }
+                    if (filteredCare.size > 6) {
+                        TextButton(onClick = { showAllGuides = !showAllGuides }) {
+                            Text(
+                                if (showAllGuides) "Less"
+                                else "All ${filteredCare.size}"
+                            )
+                        }
                     }
                 }
             }
@@ -553,11 +588,11 @@ fun CareScreen(vm: PawViewModel, nav: (Route) -> Unit) {
                             Manifest.permission.POST_NOTIFICATIONS
                         )
                     } else {
-                        reminderNote = "Reminder saved — we'll nudge you on the day."
+                        reminderNote = "Saved."
                     }
                 } else {
                     reminderNote =
-                        "Reminder saved. Turn notifications on in Settings for a nudge."
+                        "Saved."
                 }
                 showAddReminder = false
             }
@@ -599,116 +634,94 @@ private fun scheduleKey(reminder: Reminder): String =
 @Composable
 private fun WellnessCard(
     dogName: String,
-    historyScores: List<Int>,
-    lastScore: Int?,
+    checkIns: Int,
+    lastAnswers: List<Int>,
     lastDate: Long?,
     onComplete: (List<Int>) -> Unit
 ) {
-    // step: -1 idle, 0..4 answering, 5 result
+    // step: -1 idle, 0..4 answering, 5 result. No 0-100 score is ever
+    // derived or shown: five answers are five answers.
     var step by remember(dogName) { mutableIntStateOf(-1) }
     var answers by remember(dogName) {
         mutableStateOf<List<Int?>>(List(WellnessQuestions.size) { null })
     }
-    var resultScore by remember(dogName) { mutableStateOf<Int?>(null) }
 
-    PawCard(modifier = Modifier.fillMaxWidth()) {
-        SectionTitle(title = "Wellness check-up")
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionTitle(title = "Check-in", sceneKey = "care_health_frenchie")
         Spacer(Modifier.height(6.dp))
         when {
             step == -1 -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (lastScore != null) {
-                        ProgressRing(
-                            progress = lastScore / 100f,
-                            size = 104.dp,
-                            stroke = 11.dp,
-                            centerTop = "$lastScore",
-                            centerBottom = "of 100"
-                        )
-                        Spacer(Modifier.width(16.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                if (lastAnswers.isEmpty()) {
+                    Text(
+                        text = "5 questions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                } else {
+                    Text(
+                        text = checkInHeadline(lastAnswers),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    AnswerPills(lastAnswers)
+                    if (lastDate != null) {
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = if (lastScore == null) {
-                                "Five quick questions, once a week"
-                            } else {
-                                wellnessHeadline(lastScore, dogName)
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (lastScore == null) {
-                                "Energy, appetite, sleep, coat and mood — " +
-                                    "spotting small changes early is the whole point."
-                            } else {
-                                "Last checked ${lastDate?.let { shortDate(it) } ?: ""}. " +
-                                    "A weekly rhythm makes trends easy to see."
-                            },
+                            text = shortDate(lastDate) +
+                                if (checkIns > 1) " · $checkIns check-ins" else "",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                if (historyScores.size >= 2) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Recent scores: " +
-                            historyScores.take(6).reversed().joinToString("  →  "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 Spacer(Modifier.height(14.dp))
-                PrimaryButton(
-                    text = if (lastScore == null) "Start check-up" else "Check in again",
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = PawIconName.Heart
+                SecondaryButton(
+                    text = "Check in",
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     answers = List(WellnessQuestions.size) { null }
-                    resultScore = null
                     step = 0
                 }
             }
 
             step in WellnessQuestions.indices -> {
-                val (title, prompt) = WellnessQuestions[step]
-                Text(
-                    text = "Question ${step + 1} of ${WellnessQuestions.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(8.dp))
-                PawProgressBar(
-                    progress = (step + 1).toFloat() / WellnessQuestions.size
-                )
+                val prompt = WellnessQuestions[step].second
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(WellnessQuestions.size) { i ->
+                        Box(
+                            modifier = Modifier
+                                .size(if (i == step) 10.dp else 7.dp)
+                                .background(
+                                    if (i <= step) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                    androidx.compose.foundation.shape.CircleShape
+                                )
+                        )
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(4.dp))
                 Text(
                     text = prompt,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(16.dp))
-                WellnessOptions.forEachIndexed { index, label ->
-                    SelectableCard(
-                        title = label,
-                        selected = answers[step] == index,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            answers = answers.toMutableList().also { it[step] = index }
-                        }
-                    )
-                    Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WellnessOptions.forEachIndexed { index, label ->
+                        ChipPill(
+                            text = label,
+                            selected = answers[step] == index,
+                            onClick = {
+                                answers = answers.toMutableList().also { it[step] = index }
+                            }
+                        )
+                    }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SecondaryButton(
                         text = if (step == 0) "Cancel" else "Back",
@@ -716,7 +729,7 @@ private fun WellnessCard(
                     ) { step = if (step == 0) -1 else step - 1 }
                     PrimaryButton(
                         text = if (step == WellnessQuestions.lastIndex) {
-                            "See score"
+                            "Save"
                         } else {
                             "Next"
                         },
@@ -724,9 +737,7 @@ private fun WellnessCard(
                         enabled = answers[step] != null
                     ) {
                         if (step == WellnessQuestions.lastIndex) {
-                            val finalAnswers = answers.map { it ?: 1 }
-                            resultScore = Logic.wellnessScore(finalAnswers)
-                            onComplete(finalAnswers)
+                            onComplete(answers.map { it ?: 1 })
                             step = WellnessQuestions.size
                         } else {
                             step++
@@ -736,65 +747,86 @@ private fun WellnessCard(
             }
 
             else -> {
-                val score = resultScore ?: lastScore ?: 0
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    ProgressRing(
-                        progress = score / 100f,
-                        size = 132.dp,
-                        stroke = 13.dp,
-                        centerTop = "$score",
-                        centerBottom = "of 100"
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = wellnessHeadline(score, dogName),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = wellnessAdvice(score),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "This is a home check-in, not a diagnosis. " +
-                            "Anything that worries you, or a sudden change, " +
-                            "is always worth a vet call.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    PrimaryButton(
-                        text = "Done",
-                        modifier = Modifier.fillMaxWidth()
-                    ) { step = -1 }
-                }
+                val finalAnswers = answers.map { it ?: 1 }
+                Text(
+                    text = checkInHeadline(finalAnswers),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(10.dp))
+                AnswerPills(finalAnswers)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = checkInAdvice(finalAnswers),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton(
+                    text = "Done",
+                    modifier = Modifier.fillMaxWidth()
+                ) { step = -1 }
             }
         }
     }
 }
 
-private fun wellnessHeadline(score: Int, dogName: String): String = when {
-    score >= 85 -> "$dogName is thriving"
-    score >= 65 -> "$dogName is doing well"
-    score >= 45 -> "A few things to watch"
-    else -> "$dogName needs some extra care"
+/** The owner's five answers, verbatim. Low answers are named, not scored. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AnswerPills(answers: List<Int>) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        WellnessQuestions.forEachIndexed { index, (label, _) ->
+            val answer = answers.getOrNull(index) ?: return@forEachIndexed
+            val good = answer >= 2
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (good) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surface
+                    )
+                    .border(
+                        1.dp,
+                        if (good) MaterialTheme.colorScheme.secondary
+                        else MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "$label · ${WellnessOptions.getOrElse(answer) { "" }}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (good) FontWeight.Medium else FontWeight.Normal,
+                    color = if (good) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
 }
 
-private fun wellnessAdvice(score: Int): String = when {
-    score >= 85 -> "Whatever you're doing, keep doing it. Same food, same " +
-        "rhythm, same training games."
-    score >= 65 -> "Solid week. Keep the routine steady and check in again " +
-        "next week to confirm the trend."
-    score >= 45 -> "Note what scored lowest, watch it for a few days, and " +
-        "mention it at the next vet visit if it lingers."
-    else -> "Several areas scored low. Rest, gentle days, and a vet check " +
-        "soon is the kindest next step."
+private fun lowAnswers(answers: List<Int>): List<String> =
+    WellnessQuestions.mapIndexedNotNull { index, (label, _) ->
+        label.takeIf { (answers.getOrNull(index) ?: 3) <= 1 }
+    }
+
+private fun checkInHeadline(answers: List<Int>): String {
+    val good = answers.count { it >= 2 }
+    val low = lowAnswers(answers)
+    return when {
+        low.isEmpty() -> "$good/${answers.size} good"
+        else -> "Watch ${low.joinToString(", ").lowercase()}"
+    }
+}
+
+private fun checkInAdvice(answers: List<Int>): String = when (lowAnswers(answers).size) {
+    0 -> "Keep routine."
+    1, 2 -> "Vet if it lingers."
+    else -> "Vet soon. Not a diagnosis."
 }
 
 // ---------------------------------------------------------------------------
@@ -831,8 +863,8 @@ private fun ReminderRow(
                 name = PawIconName.Check,
                 modifier = Modifier.size(26.dp),
                 tint = when {
-                    reminder.done -> Teal
-                    overdue -> Coral
+                    reminder.done -> MaterialTheme.colorScheme.primary
+                    overdue -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
@@ -849,9 +881,9 @@ private fun ReminderRow(
                 }
             )
             Text(
-                text = "${prettyType(reminder.type)}  •  ${dueLabel(reminder.dueEpochDay, today, reminder.done)}",
+                text = dueLabel(reminder.dueEpochDay, today, reminder.done),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (overdue) Coral
+                color = if (overdue) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -873,6 +905,7 @@ private fun ReminderRow(
 @Composable
 private fun WeightChart(entries: List<WeightEntry>, modifier: Modifier = Modifier) {
     val lineColor = MaterialTheme.colorScheme.primary
+    val dotColor = MaterialTheme.colorScheme.secondary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     Canvas(
         modifier = modifier.semantics {
@@ -903,7 +936,7 @@ private fun WeightChart(entries: List<WeightEntry>, modifier: Modifier = Modifie
         }
         drawPath(path, lineColor, style = Stroke(width = 5f))
         points.forEach { point ->
-            drawCircle(Amber, radius = 7f, center = point)
+            drawCircle(dotColor, radius = 7f, center = point)
             drawCircle(Color.White, radius = 3f, center = point)
         }
     }
@@ -917,19 +950,15 @@ private fun AddReminderDialog(
     onAdd: (title: String, type: String, dueInDays: Int) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf("vet") }
+    val type = "care"
     var dueInDays by remember { mutableIntStateOf(7) }
-    val types = listOf(
-        "vet" to "Vet", "vaccine" to "Vaccine", "grooming" to "Grooming",
-        "medication" to "Medication", "training" to "Training", "care" to "Care"
-    )
     val dueOptions = listOf(
         0 to "Today", 1 to "Tomorrow", 3 to "In 3 days",
         7 to "In a week", 14 to "In 2 weeks", 30 to "In a month"
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Reminder for $dogName") },
+        title = { Text("Reminder") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -938,24 +967,11 @@ private fun AddReminderDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("What needs doing?") },
-                    placeholder = { Text("e.g. Booster vaccination") },
+                    label = { Text("What") },
+                    placeholder = { Text("Vaccination") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Type", style = MaterialTheme.typography.titleSmall)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    types.forEach { (value, label) ->
-                        ChipPill(
-                            text = label,
-                            selected = type == value,
-                            onClick = { type = value }
-                        )
-                    }
-                }
                 Text("Due", style = MaterialTheme.typography.titleSmall)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -975,7 +991,7 @@ private fun AddReminderDialog(
             TextButton(
                 onClick = { onAdd(title.trim(), type, dueInDays) },
                 enabled = title.isNotBlank()
-            ) { Text("Save reminder") }
+            ) { Text("Save") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -992,14 +1008,14 @@ private fun AddDiaryDialog(
     var note by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Health diary note") },
+        title = { Text("Note") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text("Title") },
-                    placeholder = { Text("e.g. Vet visit — all clear") },
+                    placeholder = { Text("Vet visit") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1008,7 +1024,7 @@ private fun AddDiaryDialog(
                     onValueChange = { note = it },
                     label = { Text("Note") },
                     placeholder = {
-                        Text("What happened, what changed, what to watch…")
+                        Text("What happened?")
                     },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
@@ -1019,7 +1035,7 @@ private fun AddDiaryDialog(
             TextButton(
                 onClick = { onAdd(title.trim(), note.trim()) },
                 enabled = title.isNotBlank()
-            ) { Text("Save note") }
+            ) { Text("Save") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -1044,8 +1060,8 @@ private fun AddWeightDialog(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Weight in kg") },
-                    placeholder = { Text("e.g. 12.4") },
+                    label = { Text("kg") },
+                    placeholder = { Text("12.4") },
                     singleLine = true,
                     isError = text.isNotBlank() && !valid,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1053,10 +1069,9 @@ private fun AddWeightDialog(
                 )
                 Text(
                     text = if (text.isNotBlank() && !valid) {
-                        "Enter a weight between 0.1 and 120 kg."
+                        "0.1–120 kg."
                     } else {
-                        "Tip: weigh yourself holding your dog, then subtract " +
-                            "your own weight."
+                        "Hold, weigh, subtract."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (text.isNotBlank() && !valid) {
@@ -1071,7 +1086,7 @@ private fun AddWeightDialog(
             TextButton(
                 onClick = { if (kg != null) onAdd(kg) },
                 enabled = valid
-            ) { Text("Save weight") }
+            ) { Text("Save") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -1082,18 +1097,16 @@ private fun AddWeightDialog(
 private fun dueLabel(dueEpochDay: Long, today: Long, done: Boolean): String {
     val diff = dueEpochDay - today
     return when {
-        done -> "done · ${shortDate(dueEpochDay)}"
-        diff < -1 -> "overdue by ${-diff} days · ${shortDate(dueEpochDay)}"
-        diff == -1L -> "overdue by 1 day"
-        diff == 0L -> "due today"
-        diff == 1L -> "due tomorrow"
-        diff in 2..13 -> "in $diff days · ${shortDate(dueEpochDay)}"
+        done -> shortDate(dueEpochDay)
+        diff < -1 -> "${-diff}d overdue"
+        diff == -1L -> "1d overdue"
+        diff == 0L -> "today"
+        diff == 1L -> "tomorrow"
+        diff in 2..13 -> "in ${diff}d"
         else -> shortDate(dueEpochDay)
     }
 }
 
-private fun prettyType(type: String): String =
-    type.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 
 private fun shortDate(epochDay: Long): String =
     LocalDate.ofEpochDay(epochDay)

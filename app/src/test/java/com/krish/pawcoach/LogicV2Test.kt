@@ -334,8 +334,9 @@ class LogicV2Test {
         assertEquals(setOf("sit", "barking"), SearchV2.pruneFavourites(pack, withUnknown))
         assertEquals(2, SearchV2.favouriteResults(pack, withUnknown).size)
 
+        // Unlock-all: favourites are uncapped for everyone.
         val atCap = (1..SearchV2.FREE_FAVOURITE_CAP).map { "fav-$it" }.toSet()
-        assertFalse(SearchV2.canAddFavourite(atCap, "one-more", premium = false))
+        assertTrue(SearchV2.canAddFavourite(atCap, "one-more", premium = false))
         assertTrue(SearchV2.canAddFavourite(atCap, "one-more", premium = true))
     }
 
@@ -453,8 +454,8 @@ class LogicV2Test {
         assertEquals(8, calendar.first().week)
         assertEquals(52, calendar.last().week)
         assertTrue(calendar.all { it.focus.isNotBlank() && it.socialisation.isNotBlank() && it.training.isNotBlank() })
-        assertTrue(calendar.filter { it.week <= 12 }.all { it.free })
-        assertTrue(calendar.filter { it.week > 12 }.none { it.free })
+        // Unlock-all: every week free.
+        assertTrue(calendar.all { it.free })
         assertTrue(calendar.all { it.health.contains("Placeholder") })
         // Out-of-range requests clamp instead of crashing.
         assertEquals(8, InsightsV2.puppyCalendar(1, 10).first().week)

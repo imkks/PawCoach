@@ -1,6 +1,8 @@
 package com.krish.pawcoach.platform
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.ToneGenerator
@@ -266,6 +268,7 @@ class MediaEngine {
     companion object {
         private val AUDIO_EXTENSIONS = listOf("mp3", "m4a", "aac", "ogg", "wav")
         private val VIDEO_EXTENSIONS = listOf("mp4", "webm", "mkv", "mov")
+        // Image extensions/paths: data/PackImagePaths (single source).
 
         /** Cached generated WAV for [title]; null if it cannot be written. */
         fun placeholderTrackFile(
@@ -308,6 +311,254 @@ class MediaEngine {
             }
         }
 
+        /**
+         * Lesson cover inside an installed pack
+         * (`images/lessons/<lessonId>.webp`; 40/40 GoDog covers ship).
+         * Pass [packId] (PackManager.packIdForProgramme) when known so
+         * only that pack is probed. Disk I/O: call off the main thread.
+         */
+        fun resolveLessonImage(
+            context: Context,
+            lessonId: String,
+            packId: String? = null
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.lessonCover(lessonId), packId
+        )
+
+        /**
+         * Step illustration (`images/steps/<lessonId>_<n>.webp`;
+         * 131/147 GoDog steps ship one — the rest are fallback-only).
+         */
+        fun resolveStepImage(
+            context: Context,
+            lessonId: String,
+            stepNumber: Int,
+            packId: String? = null
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.stepImage(lessonId, stepNumber),
+            packId
+        )
+
+        /**
+         * Article/health cover (`images/health/<articleId>.webp`).
+         * Only the 20 gd-health-* articles have one today; every other
+         * article is fallback-only (PackImagePaths.packIdForArticle).
+         */
+        fun resolveArticleImage(
+            context: Context,
+            articleId: String,
+            packId: String? = null
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.articleCover(articleId), packId
+        )
+
+        /** Small article cover for list rows (`<articleId>_thumb.webp`). */
+        fun resolveArticleThumb(
+            context: Context,
+            articleId: String,
+            packId: String? = null
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.articleThumb(articleId), packId
+        )
+
+        /** Health topic icon (`images/health/topic_<topic>.webp`). */
+        fun resolveHealthTopicImage(
+            context: Context,
+            topic: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.HEALTH_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.healthTopic(topic), packId
+        )
+
+        /** Command cover inside woofz-media.all (`images/commands/<id>.webp`). */
+        fun resolveCommandImage(
+            context: Context,
+            commandId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.WOOFZ_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.commandCover(commandId), packId
+        )
+
+        /** Command icon inside woofz-media.all (`images/commands/<id>_icon.webp`). */
+        fun resolveCommandIcon(
+            context: Context,
+            commandId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.WOOFZ_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.commandIcon(commandId), packId
+        )
+
+        /** Programme or plan cover inside woofz-media.all (`images/programmes/<id>.webp`). */
+        fun resolveProgrammeImage(
+            context: Context,
+            programmeId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.WOOFZ_PACK_ID
+        ): File? = resolveImageCandidates(
+            context, com.krish.pawcoach.data.PackImagePaths.programmeCover(programmeId), packId
+        )
+
+        /** Sound effect MP3 inside woofz-audio.sfx (`audio/<name>.mp3`). */
+        fun resolveAudioSfx(
+            context: Context,
+            name: String
+        ): File? = resolveInPacks(context, com.krish.pawcoach.data.PackImagePaths.WOOFZ_AUDIO_PACK_ID) { packDir ->
+            File(packDir, com.krish.pawcoach.data.PackImagePaths.audioSfx(name))
+                .takeIf { it.isFile && it.length() > 0L }
+        }
+
+        /**
+         * Breed photo from breed-media.all (published 1.0.0, 815
+         * breeds): `breed/<breedId>-adult.webp`, or `-puppy` when
+         * [puppy] with the adult photo as fallback before the
+         * designed Canvas fallback.
+         */
+        fun resolveBreedImage(
+            context: Context,
+            breedId: String,
+            puppy: Boolean = false,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.BREED_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths
+                .breedImageCandidates(breedId, puppy),
+            packId
+        )
+
+        /**
+         * Solver illustration from solver-media.all
+         * (`solver/<solverId>.webp`, 23/23 solvers; upload pending,
+         * so this is null and slots show Canvas art until it lands).
+         */
+        fun resolveSolverImage(
+            context: Context,
+            solverId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.SOLVER_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.solverImage(solverId),
+            packId
+        )
+
+        /** Empty-state illustration (`empty/<name>.webp`, same pack). */
+        fun resolveEmptyImage(
+            context: Context,
+            name: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.SOLVER_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.emptyImage(name),
+            packId
+        )
+
+        /** Scene illustration from scene-media.all (`scene/<key>.webp`). */
+        fun resolveSceneImage(
+            context: Context,
+            key: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.SCENE_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.sceneImage(key),
+            packId
+        )
+
+        /** Scene command cover (`scene/commands/<id>.webp`, the 22). */
+        fun resolveSceneCommandImage(
+            context: Context,
+            commandId: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.SCENE_PACK_ID
+        ): File? = resolveImageCandidates(
+            context,
+            com.krish.pawcoach.data.PackImagePaths.sceneCommandImage(commandId),
+            packId
+        )
+
+        /**
+         * Demo video from demo-video.all (`demo/<kind>-<id>.mp4`,
+         * kind "solver" x23 / "command" x70; pack generating, not
+         * uploaded yet). Null while the pack is absent — the slot
+         * keeps its existing cover art — and null for an unknown
+         * kind/id (PackImagePaths.demoVideo). Disk I/O: call off
+         * the main thread.
+         */
+        fun resolveDemoVideo(
+            context: Context,
+            kind: String,
+            id: String,
+            packId: String? = com.krish.pawcoach.data.PackImagePaths.DEMO_VIDEO_PACK_ID
+        ): File? {
+            val relative = com.krish.pawcoach.data.PackImagePaths
+                .demoVideo(kind, id) ?: return null
+            return resolveInPacks(context, packId) { packDir ->
+                File(packDir, relative)
+                    .takeIf { it.isFile && it.length() > 0L }
+            }
+        }
+
+        /**
+         * First existing file among [relativeCandidates] in [packId]'s
+         * pack (or any installed pack). Exact path first, then a
+         * case-insensitive match within the same folder, so a pack
+         * built with different filename case still shows its images.
+         */
+        fun resolveImageCandidates(
+            context: Context,
+            relativeCandidates: List<String>,
+            packId: String? = null
+        ): File? {
+            if (relativeCandidates.any { it.contains("..") }) return null
+            return resolveInPacks(context, packId) { packDir ->
+                relativeCandidates.firstNotNullOfOrNull { rel ->
+                    File(packDir, rel).takeIf { it.isFile && it.length() > 0L }
+                } ?: run {
+                    // Case-insensitive fallback: list each candidate's
+                    // folder once and match by lowercase relative path.
+                    val wanted = relativeCandidates.map { it.lowercase() }.toSet()
+                    relativeCandidates.map { it.substringBeforeLast('/', "") }
+                        .distinct()
+                        .firstNotNullOfOrNull { dir ->
+                            val folder = if (dir.isEmpty()) packDir else File(packDir, dir)
+                            folder.listFiles()
+                                ?.firstOrNull { f ->
+                                    f.isFile && f.length() > 0L &&
+                                        ((if (dir.isEmpty()) f.name else "$dir/${f.name}")
+                                            .lowercase() in wanted)
+                                }
+                        }
+                }
+            }
+        }
+
+        /**
+         * Decode a pack image downsampled to roughly [maxDimensionPx]
+         * on its long edge. Call off the main thread (the old call
+         * sites decoded full-size inside remember{} during composition).
+         * WebP is native on API 26+ (S23 included); null on any failure
+         * so the slot falls back instead of crashing or going blank.
+         */
+        fun decodeImageFile(file: File, maxDimensionPx: Int = 1080): Bitmap? = try {
+            if (!file.isFile || file.length() == 0L) {
+                null
+            } else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    null
+                } else {
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = com.krish.pawcoach.data.imageSampleSize(
+                            bounds.outWidth, bounds.outHeight, maxDimensionPx
+                        )
+                    }
+                    BitmapFactory.decodeFile(file.absolutePath, options)
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        }
+
         /** Audio track inside an installed pack (audio/<trackId>.<ext>), or null. */
         fun resolvePackAudio(
             context: Context,
@@ -339,10 +590,14 @@ class MediaEngine {
             packId: String?,
             finder: (File) -> File?
         ): File? {
+            // Cheap directory listing only. The old path called
+            // installedPacks(), which parsed every meta.json AND walked
+            // every file of every pack to sum sizes (~143 MB) — per
+            // image resolve, on the main thread inside remember{}.
             val dirs = if (packId != null) {
                 listOf(PackManager.packDir(context, packId))
             } else {
-                PackManager.installedPacks(context).map { it.dir }
+                PackManager.installedPackDirs(context)
             }
             return dirs.firstNotNullOfOrNull { dir ->
                 if (dir.isDirectory) finder(dir) else null

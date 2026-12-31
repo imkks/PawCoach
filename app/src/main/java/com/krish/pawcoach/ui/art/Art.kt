@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -61,6 +60,168 @@ enum class PawIconName {
     Check, Star, Flame, Bell, Settings, Back, Play, Pause, Plus, Minus,
     Timer, Calendar, Book, Trophy, ChevronRight, Close, Heart, Sound, Moon,
     Download, Upload, Trash, Sparkle, Target, Chart
+}
+
+// ---------------------------------------------------------------------------
+// Visual specificity (Lane D). One happy dog cannot illustrate biting, a
+// breed guide and a trick lesson. Every illustration now carries a mood
+// (face, ears, tail, motion), a context (backdrop, accessory) and one
+// quiet motif drawn from the subject itself — a shield for biting, sound
+// arcs for barking, a bowl for feeding. No words added; the picture says
+// which problem this is before the title is read.
+// ---------------------------------------------------------------------------
+
+/** Face/ears/tail/motion register. Serious never smiles, wags or blushes. */
+enum class DogMood { Joyful, Focused, Calm, Serious, Resting }
+
+/** Where the illustration sits; sets backdrop shape and accessory. */
+enum class ArtContext { Lesson, Solver, Breed, Course, Article, Health, Celebration, Empty, Profile }
+
+/** One subject glyph in the backdrop corner. None = the dog is the subject. */
+enum class ArtMotif {
+    None, Sound, Door, Leash, Bowl, Ball, Moon, Heart, Shield, PawTrail, Book, Target,
+    // Lane E: the subjects Lane D's twelve glyphs could not say — grooming
+    // articles wore a book, certificates wore a book, chewing wore a bowl,
+    // humping wore nothing, and every empty state wore the same moonless dog.
+    Brush, Ribbon, House, Hand, Friends, Bone, Cross, Search, Chart, Camera, Box
+}
+
+/** Stable, well-spread seed for an id/title (hashCode clusters by prefix). */
+fun artSeedFor(key: String): Int {
+    var hash = -375076303 // FNV-1a offset basis, as signed Int
+    for (ch in key.lowercase()) {
+        hash = hash xor ch.code
+        hash *= 16777619
+    }
+    return hash
+}
+
+private fun String.hasAny(vararg words: String): Boolean = words.any { contains(it) }
+
+/**
+ * Mood from the subject's own words. Safety subjects (biting, reactivity,
+ * anxiety) are Serious; nuisance behaviours are Calm — the dog in the
+ * picture is the state the owner is working toward, not the problem.
+ */
+fun artMoodFor(text: String, context: ArtContext = ArtContext.Lesson): DogMood {
+    val t = text.lowercase()
+    return when {
+        // A tick-bite article is health reading, not a biting solver:
+        // the word "bite" must not put a worried dog on vaccination.
+        (context == ArtContext.Health ||
+            (context == ArtContext.Article &&
+                t.hasAny("vaccin", "tick", "flea", "worm", "deworm", "vet"))) &&
+            !t.hasAny("aggress", "biting") -> DogMood.Calm
+        t.hasAny(
+            "biting", "bite", "nip", "mouthing", "aggress", "growl", "snap", "guard",
+            "reactiv", "fear", "anxiet", "anxious", "separation", "home alone",
+            "territorial", "safety", "emergency"
+        ) -> DogMood.Serious
+        // "Calm" in a title is the goal state with eyes open ("Calm at
+        // the Front Door"), not sleep — it lives in the Calm list below.
+        t.hasAny("sleep", "settle", "rest", "relax", "quiet", "crate", "massage") ->
+            DogMood.Resting
+        t.hasAny(
+            "bark", "pull", "jump", "chew", "steal", "toilet", "potty",
+            "accident", "dig", "hump", "health", "vet", "pain", "sick",
+            "vaccin", "tick", "worm", "feeding", "food", "calm", "muzzle",
+            "groom", "brush", "bath", "hygiene"
+        ) -> DogMood.Calm
+        t.hasAny(
+            "trick", "game", "play", "fetch", "celebrat", "complete",
+            "meet your dog", "welcome", "puppy", "social", "bonding",
+            "love", "circus", "frisbee"
+        ) -> DogMood.Joyful
+        // Looking-for-it states: search misses, quizzes, hand signals.
+        t.hasAny(
+            "search", "matches", "not found", "quiz", "exam",
+            "certificate", "hand signal", "deaf"
+        ) -> DogMood.Focused
+        else -> when (context) {
+            ArtContext.Solver, ArtContext.Health -> DogMood.Calm
+            ArtContext.Celebration, ArtContext.Profile -> DogMood.Joyful
+            ArtContext.Empty -> DogMood.Resting
+            else -> DogMood.Focused
+        }
+    }
+}
+
+/**
+ * Subject glyph from the same words; breed/profile need none.
+ * Order is the specificity: doorbell before barking (the door is the
+ * trigger), home-alone before anxiety (the moon, not a shield), health
+ * before bite ("tick bites" is a cross), barking before reactivity
+ * (sound arcs say which reactivity), chewing before food (a bone).
+ */
+fun artMotifFor(text: String, context: ArtContext = ArtContext.Lesson): ArtMotif {
+    val t = text.lowercase()
+    return when {
+        // " door", not "door": "Take it Outdoors" is a pulling solver.
+        t.hasAny("doorbell", " door", "visitor", "guest") -> ArtMotif.Door
+        t.hasAny(
+            "separation", "home alone", "crate", "sleep", "settle",
+            "relax", "massage", "quiet"
+        ) -> ArtMotif.Moon
+        t.hasAny("vaccin", "tick", "flea", "worm", "deworm", "vet", "health") ->
+            ArtMotif.Cross
+        t.hasAny(
+            "biting", "bite", "nip", "mouthing", "aggress", "growl", "snap",
+            "guard", "muzzle", "safety", "safe", "emergency"
+        ) -> ArtMotif.Shield
+        t.hasAny("bark", "whistle", "audio", "music", "noise", "sound") ->
+            ArtMotif.Sound
+        t.hasAny("reactiv", "fear", "anxiet", "territorial") -> ArtMotif.Shield
+        t.hasAny("leash", "pull", "walk", "heel") -> ArtMotif.Leash
+        t.hasAny("chew", "bone") -> ArtMotif.Bone
+        t.hasAny(
+            "food", "feed", "treat", "bowl", "steal", "nutrition",
+            "beggar", "begging"
+        ) -> ArtMotif.Bowl
+        t.hasAny("groom", "brush", "bath", "hygiene", "nail", "coat") ->
+            ArtMotif.Brush
+        t.hasAny("certificate", "exam", "quiz", "graduate", "complete") ->
+            ArtMotif.Ribbon
+        t.hasAny("hand signal", "signals", "deaf", "touch", "high five") ->
+            ArtMotif.Hand
+        t.hasAny(
+            "adopt", "first days", "new dog", "welcome", "intro",
+            "home preparation", "house"
+        ) -> ArtMotif.House
+        t.hasAny("social", "introduce", "friends", "children", "playdate") ->
+            ArtMotif.Friends
+        t.hasAny(
+            "love", "bonding", "licking", "kiss", "hug", "trust", "emotions",
+            "good dog", "favourite",
+            "favorite", "heart", "meet your dog", "no dog"
+        ) -> ArtMotif.Heart
+        t.hasAny(
+            "fetch", "frisbee", "trick", "circus", "spin", "roll over",
+            "bow", "game", "play", "ball"
+        ) -> ArtMotif.Ball
+        t.hasAny(
+            "search", "matches", "not found", "nothing", "find it", "signs",
+            "hide", "sniff", "nose"
+        ) -> ArtMotif.Search
+        t.hasAny("trend", "weight", "progress", "chart") -> ArtMotif.Chart
+        t.hasAny("moment", "photo", "camera") -> ArtMotif.Camera
+        t.hasAny("pack", "collection", "download", "import") -> ArtMotif.Box
+        t.hasAny(
+            "name", "focus", "attention", "look", "recall", "come",
+            "sit", "stay", "down", "wait", "place", "hump",
+            "jumping up", "jump up", "target", "leave it", "drop it", "plan", "stage"
+        ) -> ArtMotif.Target
+        t.hasAny("entries", "journal", "log above", "tips", "rules") -> ArtMotif.Book
+        t.hasAny(
+            "toilet", "potty", "accident", "transport", "travel",
+            "swim", "forest", "ride"
+        ) -> ArtMotif.PawTrail
+        context == ArtContext.Article -> ArtMotif.Book
+        context == ArtContext.Health -> ArtMotif.Cross
+        context == ArtContext.Course -> ArtMotif.Target
+        context == ArtContext.Lesson -> ArtMotif.PawTrail
+        context == ArtContext.Empty -> ArtMotif.PawTrail
+        else -> ArtMotif.None
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -430,7 +591,7 @@ fun PawIcon(
 @Composable
 fun PawPrint(
     modifier: Modifier = Modifier,
-    color: Color = PawColors.Teal
+    color: Color = PawColors.Berry
 ) {
     Canvas(modifier = modifier.size(24.dp).clearAndSetSemantics { }) {
         drawPawPrint(color, center, size.minDimension)
@@ -484,25 +645,139 @@ private data class Coat(
 
 private val Coats = listOf(
     // Golden (Milo)
-    Coat(Color(0xFFE8B06A), Color(0xFFC98A44), Color(0xFFFFF3DF), Color(0xFFB97736), PawColors.Teal, PawColors.Mint),
+    Coat(Color(0xFFE8B06A), Color(0xFFC98A44), Color(0xFFFFF3DF), Color(0xFFB97736), PawColors.Berry, Color(0xFFF3E3E8)),
     // Chocolate lab
-    Coat(Color(0xFF8A5A3B), Color(0xFF6B4127), Color(0xFFF3E2D3), Color(0xFF5A3520), PawColors.Amber, PawColors.Peach),
+    Coat(Color(0xFF8A5A3B), Color(0xFF6B4127), Color(0xFFF3E2D3), Color(0xFF5A3520), Color(0xFFB07D2B), Color(0xFFF6E7D8)),
     // Cream / white
-    Coat(Color(0xFFF2E4CC), Color(0xFFD9BE96), Color(0xFFFFFBF2), Color(0xFFC9A26B), PawColors.Coral, PawColors.SkySoft),
-    // Slate / blue-grey
-    Coat(Color(0xFF8B9BA8), Color(0xFF647684), Color(0xFFEAF1F5), Color(0xFF4E606E), PawColors.Amber, PawColors.LavenderSoft),
+    Coat(Color(0xFFF2E4CC), Color(0xFFD9BE96), Color(0xFFFFFBF2), Color(0xFFC9A26B), PawColors.Berry, Color(0xFFF1ECE4)),
+    // Slate (husky, terrier) — plum-grey backdrop, never blue-green
+    Coat(Color(0xFF8B8496), Color(0xFF655D73), Color(0xFFF0EBF2), Color(0xFF4E465E), Color(0xFF201A1C), Color(0xFFECE6EF)),
     // Black & tan
-    Coat(Color(0xFF4A4038), Color(0xFF332B25), Color(0xFFE8C9A0), Color(0xFFC98A44), PawColors.Coral, PawColors.SageSoft),
+    Coat(Color(0xFF4A4038), Color(0xFF332B25), Color(0xFFE8C9A0), Color(0xFFC98A44), PawColors.Berry, Color(0xFFF3E3E8)),
     // Rusty red
-    Coat(Color(0xFFC96F4A), Color(0xFFA65333), Color(0xFFFBE9DC), Color(0xFF8F4527), PawColors.Teal, PawColors.RoseSoft)
+    Coat(Color(0xFFC96F4A), Color(0xFFA65333), Color(0xFFFBE9DC), Color(0xFF8F4527), Color(0xFF201A1C), Color(0xFFF6E7D8)),
+    // Butter puppy
+    Coat(Color(0xFFF0C987), Color(0xFFD9A45C), Color(0xFFFFF8E8), Color(0xFFC98A44), Color(0xFFA84A28), Color(0xFFFBF0DC)),
+    // Cocoa & cream parti
+    Coat(Color(0xFF6E4A35), Color(0xFF4E3222), Color(0xFFF7EBDD), Color(0xFFF7EBDD), PawColors.Berry, Color(0xFFF1ECE4)),
+    // Silver-cream senior
+    Coat(Color(0xFFD8CFC4), Color(0xFFB3A693), Color(0xFFFFFBF4), Color(0xFF9A8B76), Color(0xFF5C1830), Color(0xFFECE6EF)),
+    // Berry-brown (spaniel, setter)
+    Coat(Color(0xFF9A4A3A), Color(0xFF74352A), Color(0xFFFBE9DC), Color(0xFF5E2A20), Color(0xFFB07D2B), Color(0xFFF3E3E8))
 )
+
+/** Coat/ear/snout a breed name implies, so a husky never wears a pug. */
+private data class BreedLook(
+    val coat: Int, val earStyle: Int, // 0 floppy, 1 pointy, 2 round
+    val snout: Float = 1f, val headWidth: Float = 1f, val spots: Boolean = false,
+    // The traits that make a breed read at thumbnail size: a spitz mane,
+    // a schnauzer beard, a shar-pei's forehead wrinkles.
+    val mane: Boolean = false, val beard: Boolean = false, val wrinkle: Boolean = false
+)
+
+/**
+ * Breed-true look from the name alone (815 breeds in the pack, most of
+ * them mixes). Specific before generic: a Labrador Retriever is not a
+ * golden, an Afghan Hound is a sighthound before it is a hound, and
+ * "Dobermann"/"St. Bernard" spellings in the data must still match.
+ * Mixed/Other returns null — a seeded individual, honestly not a breed.
+ */
+private fun breedLookFor(name: String): BreedLook? {
+    val n = name.lowercase()
+    return when {
+        n.hasAny("dalmatian") -> BreedLook(2, 0, spots = true)
+        // Sighthounds: narrow head, long snout, folded ears.
+        n.hasAny(
+            "greyhound", "whippet", "saluki", "borzoi", "afghan hound",
+            "ibizan", "pharaoh", "azawakh", "sloughi", "deerhound",
+            "wolfhound", "lurcher"
+        ) -> BreedLook(8, 2, snout = 1.35f, headWidth = 0.82f)
+        // Spitz manes.
+        n.hasAny("chow") -> BreedLook(5, 1, mane = true)
+        n.hasAny(
+            "samoyed", "pomeranian", "keeshond", "spitz", "eskimo",
+            "eurasier", "volpino"
+        ) -> BreedLook(2, 1, snout = 0.85f, mane = true)
+        n.hasAny("old english sheepdog") -> BreedLook(3, 0, mane = true)
+        // Flat faces with wrinkles.
+        n.hasAny("shar-pei", "shar pei", "sharpei") ->
+            BreedLook(6, 2, snout = 0.6f, headWidth = 1.15f, wrinkle = true)
+        n.hasAny("pug", "bulldog", "bully", "boxer", "boston", "frenchton") ->
+            BreedLook(5, 2, snout = 0.55f, headWidth = 1.18f, wrinkle = true)
+        n.hasAny("bloodhound") ->
+            BreedLook(1, 0, snout = 1.15f, headWidth = 1.1f, wrinkle = true)
+        n.hasAny("basenji") -> BreedLook(5, 1, snout = 0.9f, wrinkle = true)
+        // Beards.
+        n.hasAny(
+            "schnauzer", "scottish terrier", "scottie", "westie",
+            "west highland", "cairn", "airedale", "griffon",
+            "wirehaired", "wire-haired", "wire haired"
+        ) -> BreedLook(3, 1, snout = 1.05f, beard = true)
+        n.hasAny("husky", "malamute", "laika", "elkhound", "klee") ->
+            BreedLook(3, 1)
+        n.hasAny("corgi") -> BreedLook(5, 1, snout = 0.95f, headWidth = 1.05f)
+        n.hasAny(
+            "shepherd", "sheepdog", "malinois", "kelpie", "cattle dog",
+            "heeler", "collie"
+        ) -> BreedLook(4, 1, snout = 1.12f)
+        n.hasAny("shiba", "akita", "jindo", "kishu", "shikoku", "hokkaido") ->
+            BreedLook(5, 1)
+        n.hasAny("jack russell", "parson russell", "russell terrier") ->
+            BreedLook(2, 1, snout = 0.95f)
+        // Soft small coats and doodle mixes.
+        n.hasAny(
+            "doodle", "poodle", "bichon", "maltese", "havanese", "shih",
+            "lhasa", "coton", "bolonka", "lowchen", "cockapoo", "cavapoo"
+        ) -> BreedLook(2, 0, snout = 0.85f)
+        // Retrievers, in the order the data spells them.
+        n.hasAny("black lab") -> BreedLook(4, 0)
+        n.hasAny("chocolate lab") -> BreedLook(1, 0)
+        n.hasAny("labrador", "labmaraner", "labrabull", "labsky") ->
+            BreedLook(6, 0)
+        n.hasAny("flat-coated", "flat coated", "curly-coated", "curly coated") ->
+            BreedLook(4, 0)
+        n.hasAny("duck tolling") -> BreedLook(5, 0)
+        n.hasAny("golden", "retriever") -> BreedLook(0, 0)
+        n.hasAny("dachshund", "basset", "beagle", "cocker", "spaniel", "setter") ->
+            BreedLook(9, 0, snout = 1.1f)
+        n.hasAny("vizsla") -> BreedLook(5, 0, snout = 1.15f)
+        n.hasAny("weimaraner") -> BreedLook(8, 0, snout = 1.15f)
+        n.hasAny("hound", "pointer") -> BreedLook(1, 0, snout = 1.15f)
+        n.hasAny("doberman", "dobermann", "rottweiler") ->
+            BreedLook(4, 1, snout = 1.12f)
+        n.hasAny("terrier", "pinscher") -> BreedLook(3, 1, snout = 1.1f)
+        n.hasAny("chihuahua", "papillon", "yorkshire", "yorkie", "russian toy") ->
+            BreedLook(6, 1, snout = 0.8f, headWidth = 0.9f)
+        // Giants: cream guardians before the dark heavy breeds.
+        n.hasAny("pyrenees", "akbash", "kuvasz", "maremma") ->
+            BreedLook(2, 0, headWidth = 1.12f)
+        n.hasAny(
+            "great dane", "mastiff", "bernese", "newfoundland",
+            "saint bernard", "st. bernard", "corso", "kangal",
+            "leonberger", "landseer"
+        ) -> BreedLook(4, 0, headWidth = 1.15f)
+        else -> null
+    }
+}
 
 @Composable
 fun DogIllustration(
     modifier: Modifier = Modifier,
     seed: Int = 0,
-    happy: Boolean = true
+    happy: Boolean = true,
+    /** Null derives from [title]/[context]; [happy] is the legacy switch. */
+    mood: DogMood? = null,
+    context: ArtContext = ArtContext.Lesson,
+    /** Subject words ("Stop Biting", "Barking") driving mood + motif. */
+    title: String = "",
+    /** Breed name: picks coat/ears/snout a breed actually has. */
+    breedName: String = ""
 ) {
+    val resolvedMood = mood ?: if (title.isNotBlank()) {
+        artMoodFor(title, context)
+    } else if (happy) DogMood.Joyful else DogMood.Calm
+    val motif = artMotifFor(title, context)
+    val joyful = resolvedMood == DogMood.Joyful
     val transition = rememberInfiniteTransition(label = "dogLife")
     val breath by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
@@ -515,7 +790,7 @@ fun DogIllustration(
     val wag by transition.animateFloat(
         initialValue = -1f, targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (happy) 380 else 900, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = if (joyful) 380 else 1400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "wag"
@@ -530,9 +805,17 @@ fun DogIllustration(
     )
 
     Canvas(modifier = modifier.size(220.dp).clearAndSetSemantics { }) {
-        val coat = Coats[seed.mod(Coats.size)]
-        val earStyle = seed.mod(3)          // 0 floppy, 1 pointy, 2 round
-        val hasEyeSpot = seed.mod(2) == 1
+        // Decorrelate the seed: coat, ears, spots and tilt must not move
+        // in lockstep (seed.mod(6) + seed.mod(3) gave six dogs, forever).
+        val mix = seed * -1640531527 // golden-ratio spread, overflow is fine
+        val breedLook = breedLookFor(breedName)
+        val coat = Coats[breedLook?.coat ?: mix.mod(Coats.size)]
+        val earStyle = breedLook?.earStyle ?: (mix / 16).mod(3) // 0 floppy, 1 pointy, 2 round
+        val hasEyeSpot = breedLook?.spots == true || (mix / 64).mod(3) == 1
+        val snout = breedLook?.snout ?: 1f
+        val headWidth = breedLook?.headWidth ?: 1f
+        val serious = resolvedMood == DogMood.Serious
+        val resting = resolvedMood == DogMood.Resting
         val extent = size.minDimension
         val u = extent / 200f
         val cx = size.width / 2f
@@ -552,16 +835,31 @@ fun DogIllustration(
         val bob = -1.6f * breath            // head rises a touch as it breathes in
         val squash = 1f + 0.012f * breath   // chest expands
 
-        // --- backdrop: soft disc, ground shadow, floating paw sparkles ---
-        drawCircle(coat.backdrop, radius = 88f * u, center = p(100f, 100f))
-        drawCircle(Color.White, radius = 88f * u, center = p(100f, 100f), alpha = 0.35f)
-        oval(48f, 168f, 104f, 16f, PawColors.TealDeep, alpha = 0.10f)
-        drawPawPrint(PawColors.Teal, p(30f, 52f), 17f * u, alpha = 0.16f)
-        drawPawPrint(PawColors.AmberDeep, p(172f, 40f), 13f * u, alpha = 0.22f)
-        drawPawPrint(PawColors.Teal, p(178f, 132f), 11f * u, alpha = 0.12f)
+        // --- backdrop: a doorway arch (home), ground shadow, one motif ---
+        // Serious subjects sit on quiet biscuit, no decoration at all.
+        val backdrop = if (serious) Color(0xFFE9E1D6) else coat.backdrop
+        if (context == ArtContext.Profile) {
+            drawCircle(backdrop, radius = 88f * u, center = p(100f, 100f))
+        } else {
+            val arch = Path().apply {
+                m(24f, 186f); l(24f, 88f)
+                c(24f, 40f, 56f, 14f, 100f, 14f)
+                c(144f, 14f, 176f, 40f, 176f, 88f)
+                l(176f, 186f); close()
+            }
+            drawPath(arch, backdrop)
+        }
+        oval(48f, 168f, 104f, 16f, PawColors.Ink, alpha = 0.10f)
+        drawArtMotif(
+            motif, p(158f, 46f), 30f * u,
+            if (serious) PawColors.InkSoft else PawColors.Berry
+        )
+        if (joyful) {
+            drawPawPrint(PawColors.Berry, p(32f, 58f), 15f * u, alpha = 0.18f)
+        }
 
         // --- tail (behind body), wagging from its base ---
-        rotate(degrees = wag * (if (happy) 14f else 6f), pivot = p(140f, 162f)) {
+        rotate(degrees = if (serious || resting) -16f else wag * (if (joyful) 14f else 5f), pivot = p(140f, 162f)) {
             val tail = Path().apply {
                 m(138f, 164f)
                 c(158f, 166f, 172f, 154f, 174f, 136f)
@@ -595,7 +893,12 @@ fun DogIllustration(
                 close()
             }
             // body spot (seeded)
-            if (seed.mod(3) == 2) oval(112f, 126f, 26f, 20f, coat.spot, alpha = 0.85f)
+            if ((mix / 256).mod(3) == 2) oval(112f, 126f, 26f, 20f, coat.spot, alpha = 0.85f)
+            if (breedLook?.spots == true) {
+                oval(70f, 118f, 13f, 11f, coat.spot, alpha = 0.9f)
+                oval(118f, 148f, 15f, 12f, coat.spot, alpha = 0.9f)
+                oval(84f, 156f, 10f, 9f, coat.spot, alpha = 0.9f)
+            }
         }
 
         // --- front legs + paws ---
@@ -617,14 +920,20 @@ fun DogIllustration(
 
         // --- ears (behind head) ---
         val headY = bob
+        if (breedLook?.mane == true) {
+            // Spitz ruff: one soft disc behind the whole head, a shade
+            // deeper than the coat so the face still reads first.
+            drawCircle(coat.dark, radius = 49f * u, center = p(100f, 74f + headY), alpha = 0.55f)
+            drawCircle(coat.main, radius = 45f * u, center = p(100f, 74f + headY), alpha = 0.65f)
+        }
         when (earStyle) {
             1 -> { // pointy
                 blob(coat.dark) {
-                    m(66f, 62f + headY); l(58f, 26f + headY); c(72f, 32f + headY, 82f, 40f + headY, 86f, 50f + headY)
+                    m(66f, 62f + headY); l(58f, (if (serious) 40f else 26f) + headY); c(72f, 32f + headY, 82f, 40f + headY, 86f, 50f + headY)
                     c(78f, 58f + headY, 71f, 62f + headY, 66f, 62f + headY); close()
                 }
                 blob(coat.dark) {
-                    m(134f, 62f + headY); l(142f, 26f + headY); c(128f, 32f + headY, 118f, 40f + headY, 114f, 50f + headY)
+                    m(134f, 62f + headY); l(142f, (if (serious) 40f else 26f) + headY); c(128f, 32f + headY, 118f, 40f + headY, 114f, 50f + headY)
                     c(122f, 58f + headY, 129f, 62f + headY, 134f, 62f + headY); close()
                 }
                 blob(Color(0xFFF3B8C6)) {
@@ -643,7 +952,7 @@ fun DogIllustration(
                 drawCircle(Color(0xFFF3B8C6), radius = 9f * u, center = p(137f, 48f + headY))
             }
             else -> { // long floppy ears, swaying slightly with the breath
-                val sway = 2.2f * breath
+                val sway = if (serious || resting) 0f else 2.2f * breath
                 blob(coat.dark) {
                     m(70f, 44f + headY)
                     c(52f, 48f + headY, 46f, 74f + headY, 50f + sway, 98f + headY)
@@ -662,7 +971,7 @@ fun DogIllustration(
         }
 
         // --- head ---
-        oval(60f, 36f + headY, 80f, 74f, coat.main)
+        oval(100f - 40f * headWidth, 36f + headY, 80f * headWidth, 74f, coat.main)
         // forehead blaze
         blob(coat.cream, alpha = 0.9f) {
             m(100f, 38f + headY)
@@ -672,9 +981,28 @@ fun DogIllustration(
             close()
         }
         if (hasEyeSpot) oval(104f, 52f + headY, 34f, 34f, coat.spot, alpha = 0.9f)
+        if (breedLook?.wrinkle == true) {
+            // Two quiet forehead folds — shar-pei/pug, not a frown:
+            // they sit above the brows and curve with the skull.
+            for (foldY in listOf(50f, 56f)) {
+                val fold = Path().apply {
+                    m(79f, foldY + headY)
+                    c(88f, foldY + 5f + headY, 112f, foldY + 5f + headY, 121f, foldY + headY)
+                }
+                drawPath(
+                    fold, coat.dark.copy(alpha = 0.35f),
+                    style = Stroke(width = 2f * u, cap = StrokeCap.Round)
+                )
+            }
+        }
 
         // muzzle
-        oval(78f, 76f + headY, 44f, 32f, coat.cream)
+        oval(100f - 22f * snout, 76f + headY, 44f * snout, 32f, coat.cream)
+        if (breedLook?.beard == true) {
+            // Chin fringe under the muzzle; nose and mouth draw over it.
+            oval(81f, 88f + headY, 38f, 27f, coat.cream)
+            oval(86f, 96f + headY, 28f, 18f, coat.dark, alpha = 0.18f)
+        }
         // nose
         blob(Color(0xFF3A2E28)) {
             m(91f, 80f + headY)
@@ -686,17 +1014,22 @@ fun DogIllustration(
         }
         drawCircle(Color.White, radius = 2.2f * u, center = p(96.5f, 78.5f + headY), alpha = 0.75f)
 
-        // mouth + tongue
+        // mouth: smile only when joyful/focused; a flat, calm line for
+        // serious and resting subjects — never a grin on a biting solver.
         val mouth = Path().apply {
             m(100f, 88.5f + headY); l(100f, 93f + headY)
-            m(100f, 93f + headY); c(96f, 97f + headY, 90f, 97.5f + headY, 87f, 94.5f + headY)
-            m(100f, 93f + headY); c(104f, 97f + headY, 110f, 97.5f + headY, 113f, 94.5f + headY)
+            if (serious || resting || resolvedMood == DogMood.Calm) {
+                m(91f, 95f + headY); l(109f, 95f + headY)
+            } else {
+                m(100f, 93f + headY); c(96f, 97f + headY, 90f, 97.5f + headY, 87f, 94.5f + headY)
+                m(100f, 93f + headY); c(104f, 97f + headY, 110f, 97.5f + headY, 113f, 94.5f + headY)
+            }
         }
         drawPath(
             mouth, Color(0xFF3A2E28),
             style = Stroke(width = 2.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        if (happy) {
+        if (joyful) {
             val tongueDrop = 1.2f * breath
             blob(Color(0xFFF28BA8)) {
                 m(93f, 95f + headY)
@@ -711,8 +1044,8 @@ fun DogIllustration(
             )
         }
 
-        // eyes (blink near the end of each cycle)
-        val blinking = blinkPhase > 0.94f
+        // eyes (blink near the end of each cycle; resting stays closed)
+        val blinking = resting || blinkPhase > 0.94f
         for (eyeX in listOf(82f, 118f)) {
             if (blinking) {
                 drawLine(
@@ -723,19 +1056,28 @@ fun DogIllustration(
                 drawCircle(Color(0xFF2E2620), radius = 5.2f * u, center = p(eyeX, 66f + headY))
                 drawCircle(Color.White, radius = 1.8f * u, center = p(eyeX - 1.8f, 63.8f + headY))
             }
-            // gentle brow
+            // Brow: gentle arc, or angled down-in when serious (worried,
+            // not angry — this dog needs help, it is not the villain).
             val brow = Path().apply {
-                m(eyeX - 6f, 56.5f + headY)
-                c(eyeX - 2f, 53.5f + headY, eyeX + 3f, 53.5f + headY, eyeX + 6.5f, 56f + headY)
+                if (serious) {
+                    val inner = if (eyeX < 100f) eyeX + 6f else eyeX - 6f
+                    val outer = if (eyeX < 100f) eyeX - 6f else eyeX + 6f
+                    m(outer, 53f + headY); l(inner, 57.5f + headY)
+                } else {
+                    m(eyeX - 6f, 56.5f + headY)
+                    c(eyeX - 2f, 53.5f + headY, eyeX + 3f, 53.5f + headY, eyeX + 6.5f, 56f + headY)
+                }
             }
             drawPath(
                 brow, coat.dark.copy(alpha = 0.55f),
                 style = Stroke(width = 2.4f * u, cap = StrokeCap.Round)
             )
         }
-        // blush
-        oval(64f, 80f + headY, 13f, 8f, Color(0xFFF5A3A3), alpha = 0.45f)
-        oval(123f, 80f + headY, 13f, 8f, Color(0xFFF5A3A3), alpha = 0.45f)
+        // Blush is a celebration mark only.
+        if (joyful) {
+            oval(64f, 80f + headY, 13f, 8f, Color(0xFFF5A3A3), alpha = 0.45f)
+            oval(123f, 80f + headY, 13f, 8f, Color(0xFFF5A3A3), alpha = 0.45f)
+        }
 
         // --- collar + tag (over chest, under chin) ---
         val collar = Path().apply {
@@ -745,10 +1087,181 @@ fun DogIllustration(
             close()
         }
         drawPath(collar, coat.collar)
-        drawCircle(PawColors.AmberBright, radius = 6f * u, center = p(100f, 122f))
-        drawCircle(PawColors.AmberDeep, radius = 6f * u, center = p(100f, 122f),
-            style = Stroke(width = 1.4f * u))
-        drawPawPrint(PawColors.AmberDeep, p(100f, 122f), 7.5f * u)
+        if (context == ArtContext.Course || context == ArtContext.Celebration) {
+            // Treat-pouch bandana: this dog is in training, not on a poster.
+            val bandana = Path().apply {
+                m(78f, 110f); c(90f, 120f, 110f, 120f, 122f, 110f)
+                l(100f, 140f); close()
+            }
+            drawPath(bandana, PawColors.Berry)
+            drawPawPrint(Color.White, p(100f, 122f), 10f * u, alpha = 0.9f)
+        } else if (context != ArtContext.Solver) {
+            drawCircle(Color(0xFFF0C987), radius = 6f * u, center = p(100f, 122f))
+            drawCircle(Color(0xFFB07D2B), radius = 6f * u, center = p(100f, 122f),
+                style = Stroke(width = 1.4f * u))
+            drawPawPrint(Color(0xFF8A5A10), p(100f, 122f), 7.5f * u)
+        }
+    }
+}
+
+/** One quiet subject glyph, line-drawn in the backdrop corner. */
+private fun DrawScope.drawArtMotif(motif: ArtMotif, centre: Offset, extent: Float, color: Color) {
+    if (motif == ArtMotif.None) return
+    val u = extent / 24f
+    fun at(x: Float, y: Float) = Offset(centre.x + (x - 12f) * u, centre.y + (y - 12f) * u)
+    val stroke = Stroke(width = 1.9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+        drawLine(color, at(x1, y1), at(x2, y2), strokeWidth = 1.9f * u, cap = StrokeCap.Round)
+    fun path(filled: Boolean = false, build: Path.() -> Unit) {
+        val path = Path().apply(build)
+        if (filled) drawPath(path, color) else drawPath(path, color, style = stroke)
+    }
+    fun Path.m(x: Float, y: Float) = moveTo(at(x, y).x, at(x, y).y)
+    fun Path.l(x: Float, y: Float) = lineTo(at(x, y).x, at(x, y).y)
+    fun Path.c(x1: Float, y1: Float, x2: Float, y2: Float, x: Float, y: Float) =
+        cubicTo(at(x1, y1).x, at(x1, y1).y, at(x2, y2).x, at(x2, y2).y, at(x, y).x, at(x, y).y)
+    when (motif) {
+        ArtMotif.Sound -> {
+            line(6f, 4f, 6f, 20f); line(11f, 7f, 11f, 17f)
+            line(16f, 9.5f, 16f, 14.5f); line(20.5f, 11f, 20.5f, 13f)
+        }
+        ArtMotif.Door -> {
+            path { m(6f, 21f); l(6f, 4f); l(18f, 4f); l(18f, 21f) }
+            drawCircle(color, radius = 1.3f * u, center = at(15f, 12.5f))
+            line(3.5f, 21f, 20.5f, 21f)
+        }
+        ArtMotif.Leash -> {
+            path { m(5f, 4f); c(5f, 12f, 10f, 14f, 15f, 15f); c(18f, 15.6f, 19f, 18f, 17.5f, 20f) }
+            drawCircle(color, radius = 2.6f * u, center = at(5f, 5f), style = stroke)
+            drawCircle(color, radius = 1.6f * u, center = at(17.5f, 20.5f))
+        }
+        ArtMotif.Bowl -> {
+            path { m(3.5f, 10f); l(20.5f, 10f); c(19.5f, 16.5f, 16f, 20f, 12f, 20f); c(8f, 20f, 4.5f, 16.5f, 3.5f, 10f); close() }
+            drawCircle(color, radius = 1.7f * u, center = at(8.5f, 6.5f))
+            drawCircle(color, radius = 1.7f * u, center = at(13f, 5f))
+            drawCircle(color, radius = 1.7f * u, center = at(16.5f, 7f))
+        }
+        ArtMotif.Ball -> {
+            drawCircle(color, radius = 8.5f * u, center = at(12f, 12f), style = stroke)
+            path { m(5f, 7f); c(9f, 11f, 15f, 11f, 19f, 7f) }
+            path { m(5f, 17f); c(9f, 13f, 15f, 13f, 19f, 17f) }
+        }
+        ArtMotif.Moon -> path {
+            m(19f, 15f); c(17.5f, 18.5f, 14.5f, 20.5f, 11f, 20.5f)
+            c(6.5f, 20.5f, 3.5f, 16.8f, 3.5f, 12f); c(3.5f, 7.2f, 6.5f, 3.5f, 11f, 3.5f)
+            c(8.5f, 5.5f, 7f, 8.5f, 7f, 12f); c(7f, 16f, 10f, 19f, 14.5f, 19f)
+            c(16.2f, 19f, 17.8f, 18.4f, 19f, 17f); close()
+        }
+        ArtMotif.Heart -> path {
+            m(12f, 20f); c(7f, 16.2f, 4f, 13f, 4f, 9.8f)
+            c(4f, 7f, 6f, 5f, 8.5f, 5f); c(10.2f, 5f, 11.4f, 5.9f, 12f, 7.2f)
+            c(12.6f, 5.9f, 13.8f, 5f, 15.5f, 5f); c(18f, 5f, 20f, 7f, 20f, 9.8f)
+            c(20f, 13f, 17f, 16.2f, 12f, 20f); close()
+        }
+        ArtMotif.Shield -> {
+            path {
+                m(12f, 3.5f); l(19f, 6f); c(19f, 13f, 16.5f, 18f, 12f, 20.5f)
+                c(7.5f, 18f, 5f, 13f, 5f, 6f); close()
+            }
+            path { m(8.8f, 11.8f); l(11.2f, 14.2f); l(15.4f, 9.6f) }
+        }
+        ArtMotif.PawTrail -> {
+            drawPawPrint(color, at(8f, 16f), 11f * u, alpha = 0.85f)
+            drawPawPrint(color, at(16.5f, 8f), 9f * u, alpha = 0.5f)
+        }
+        ArtMotif.Book -> {
+            path {
+                m(12f, 6.5f); c(10f, 5f, 6.8f, 4.4f, 4f, 5f); l(4f, 18.5f)
+                c(6.8f, 17.9f, 10f, 18.5f, 12f, 20f); c(14f, 18.5f, 17.2f, 17.9f, 20f, 18.5f)
+                l(20f, 5f); c(17.2f, 4.4f, 14f, 5f, 12f, 6.5f); close()
+            }
+            line(12f, 6.5f, 12f, 20f)
+        }
+        ArtMotif.Target -> {
+            drawCircle(color, radius = 8.4f * u, center = at(12f, 12f), style = stroke)
+            drawCircle(color, radius = 4.8f * u, center = at(12f, 12f), style = stroke)
+            drawCircle(color, radius = 1.7f * u, center = at(12f, 12f))
+        }
+        ArtMotif.Brush -> { // grooming brush: handle, head, bristle ticks
+            path {
+                m(14.5f, 3f); l(19f, 7.5f); l(12.5f, 14f); l(8f, 9.5f); close()
+            }
+            line(8f, 9.5f, 4.5f, 15.5f); line(10.2f, 11.8f, 7f, 18f)
+            line(12.5f, 14f, 9.8f, 20.2f)
+            drawCircle(color, radius = 1.2f * u, center = at(16.8f, 5.2f))
+        }
+        ArtMotif.Ribbon -> { // certificate rosette, paw at its heart
+            drawCircle(color, radius = 6.2f * u, center = at(12f, 10f), style = stroke)
+            drawPawPrint(color, at(12f, 10f), 7f * u, alpha = 0.9f)
+            path { m(8.8f, 15.2f); l(7f, 21f); l(12f, 18.2f); l(17f, 21f); l(15.2f, 15.2f) }
+        }
+        ArtMotif.House -> { // first days home: roof, walls, arched door
+            path { m(3.5f, 11f); l(12f, 3.8f); l(20.5f, 11f) }
+            path { m(6.2f, 9.2f); l(6.2f, 20.2f); l(17.8f, 20.2f); l(17.8f, 9.2f) }
+            path {
+                m(9.8f, 20.2f); l(9.8f, 14.5f)
+                c(9.8f, 12.8f, 14.2f, 12.8f, 14.2f, 14.5f); l(14.2f, 20.2f)
+            }
+            drawCircle(color, radius = 1.1f * u, center = at(13.2f, 17f))
+        }
+        ArtMotif.Hand -> { // hand signal / touch target: palm, four fingers
+            line(7.8f, 12f, 7.8f, 6.2f); line(11f, 11f, 11f, 4.2f)
+            line(14.2f, 11f, 14.2f, 5f); line(17.2f, 12f, 17.2f, 7f)
+            path {
+                m(6.6f, 12f); c(6.6f, 17.5f, 9f, 20.5f, 12.5f, 20.5f)
+                c(16f, 20.5f, 18.4f, 17.5f, 18.4f, 12f)
+            }
+            line(6.8f, 14.5f, 4f, 11.8f) // thumb
+        }
+        ArtMotif.Friends -> { // two companions, heads and shoulders
+            drawCircle(color, radius = 3.4f * u, center = at(8f, 9.5f), style = stroke)
+            drawCircle(color, radius = 3.4f * u, center = at(16f, 9.5f), style = stroke)
+            path { m(3.2f, 20.2f); c(3.8f, 15.8f, 12.2f, 15.8f, 12.8f, 20.2f) }
+            path { m(11.2f, 20.2f); c(11.8f, 15.8f, 20.2f, 15.8f, 20.8f, 20.2f) }
+            line(5.4f, 7.2f, 4.4f, 4.8f); line(18.6f, 7.2f, 19.6f, 4.8f) // ears up
+        }
+        ArtMotif.Bone -> { // chew, not dinner: knobbly ends, thick shaft
+            drawLine(color, at(7.2f, 7.2f), at(16.8f, 16.8f),
+                strokeWidth = 3.4f * u, cap = StrokeCap.Round)
+            drawCircle(color, radius = 2.9f * u, center = at(5.6f, 8.6f))
+            drawCircle(color, radius = 2.9f * u, center = at(8.6f, 5.6f))
+            drawCircle(color, radius = 2.9f * u, center = at(15.4f, 18.4f))
+            drawCircle(color, radius = 2.9f * u, center = at(18.4f, 15.4f))
+        }
+        ArtMotif.Cross -> { // vet cross in a ring
+            drawCircle(color, radius = 8.6f * u, center = at(12f, 12f), style = stroke)
+            line(12f, 7.8f, 12f, 16.2f); line(7.8f, 12f, 16.2f, 12f)
+        }
+        ArtMotif.Search -> {
+            drawCircle(color, radius = 6.2f * u, center = at(10.5f, 10.5f), style = stroke)
+            drawLine(color, at(15.2f, 15.2f), at(20.2f, 20.2f),
+                strokeWidth = 2.2f * u, cap = StrokeCap.Round)
+        }
+        ArtMotif.Chart -> { // trend / weight, rising
+            line(4f, 4f, 4f, 20f); line(4f, 20f, 20.5f, 20f)
+            path { m(7f, 15.5f); l(10.8f, 11f); l(13.8f, 13.4f); l(18.6f, 7.2f) }
+            drawCircle(color, radius = 1.4f * u, center = at(18.6f, 7.2f))
+        }
+        ArtMotif.Camera -> { // moments worth keeping
+            path { m(8.5f, 7f); l(10f, 4.5f); l(14f, 4.5f); l(15.5f, 7f) }
+            path {
+                m(5.5f, 7f); l(18.5f, 7f); c(19.8f, 7f, 20.5f, 7.8f, 20.5f, 9.2f)
+                l(20.5f, 17.8f); c(20.5f, 19.2f, 19.8f, 20f, 18.5f, 20f)
+                l(5.5f, 20f); c(4.2f, 20f, 3.5f, 19.2f, 3.5f, 17.8f)
+                l(3.5f, 9.2f); c(3.5f, 7.8f, 4.2f, 7f, 5.5f, 7f); close()
+            }
+            drawCircle(color, radius = 3.6f * u, center = at(12f, 13.5f), style = stroke)
+            drawCircle(color, radius = 1.1f * u, center = at(17.8f, 10f))
+        }
+        ArtMotif.Box -> { // a pack, sealed: lid lines to the middle
+            path {
+                m(4f, 8f); l(12f, 4f); l(20f, 8f); l(20f, 16f)
+                l(12f, 20f); l(4f, 16f); close()
+            }
+            path { m(4f, 8f); l(12f, 12f); l(20f, 8f) }
+            line(12f, 12f, 12f, 20f)
+        }
+        ArtMotif.None -> Unit
     }
 }
 
@@ -764,7 +1277,11 @@ fun DogAvatar(
     size: Dp = 56.dp
 ) {
     val seed = remember(name) { abs(name.trim().lowercase().hashCode()) }
-    val coat = Coats[seed.mod(Coats.size)]
+    // Breed cards pass the breed name as the avatar name: those dogs must
+    // be breed-true (a husky avatar, not a seeded random coat). A pet's
+    // own name matches no breed and keeps its seeded individual look.
+    val breedLook = remember(name) { breedLookFor(name) }
+    val coat = Coats[breedLook?.coat ?: seed.mod(Coats.size)]
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     Box(
         modifier = modifier
@@ -776,13 +1293,15 @@ fun DogAvatar(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(coat.backdrop, Color.White.copy(alpha = 0.65f))))
+                .background(coat.backdrop)
                 .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             DogIllustration(
                 seed = seed,
                 happy = true,
+                context = ArtContext.Profile,
+                breedName = if (breedLook != null) name else "",
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -792,7 +1311,7 @@ fun DogAvatar(
                     .align(Alignment.BottomEnd)
                     .size(size * 0.34f)
                     .clip(CircleShape)
-                    .background(PawColors.Teal)
+                    .background(PawColors.Berry)
                     .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -800,11 +1319,136 @@ fun DogAvatar(
                     text = initial,
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
     }
+}
+
+/**
+ * Designed fallback for an image slot whose pack image has not arrived
+ * (or never will — Woofz lessons, most articles, breeds today). The
+ * slot is never empty or broken: biscuit paper, the seeded dog, done.
+ * No spinner, no "downloading" text, no download button — when the
+ * pack lands, PackImage swaps the real image in over this.
+ * Size comes from the caller's modifier, exactly like the real image.
+ */
+@Composable
+fun PackImageFallback(
+    modifier: Modifier = Modifier,
+    seed: Int = 0,
+    contentDescription: String? = null,
+    context: ArtContext = ArtContext.Lesson,
+    title: String = "",
+    breedName: String = ""
+) {
+    Box(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .semantics {
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        // Wide slots (lesson covers, article headers) used to be a small
+        // dog marooned in biscuit. The subject glyph now echoes faintly
+        // at both sides and a paw trail crosses the floor — berry on
+        // biscuit, never decoration on a serious subject.
+        val mood = artMoodFor(title, context)
+        val motif = artMotifFor(title, context)
+        if (mood != DogMood.Serious) {
+            Canvas(modifier = Modifier.fillMaxSize().clearAndSetSemantics { }) {
+                if (size.width > size.height * 1.25f) {
+                    val glyph = size.height * 0.46f
+                    if (motif != ArtMotif.None) {
+                        drawArtMotif(
+                            motif, Offset(size.width * 0.13f, size.height * 0.42f),
+                            glyph, PawColors.Berry.copy(alpha = 0.16f)
+                        )
+                        drawArtMotif(
+                            motif, Offset(size.width * 0.87f, size.height * 0.42f),
+                            glyph, PawColors.Berry.copy(alpha = 0.10f)
+                        )
+                    } else {
+                        drawPawPrint(
+                            PawColors.Berry, Offset(size.width * 0.13f, size.height * 0.42f),
+                            glyph * 0.8f, alpha = 0.14f
+                        )
+                        drawPawPrint(
+                            PawColors.Berry, Offset(size.width * 0.87f, size.height * 0.42f),
+                            glyph * 0.8f, alpha = 0.09f
+                        )
+                    }
+                    val trailY = size.height * 0.88f
+                    val step = size.width / 7f
+                    for (i in 0..6) {
+                        drawPawPrint(
+                            PawColors.Berry,
+                            Offset(step * (i + 0.5f), trailY + if (i % 2 == 0) 0f else size.height * 0.045f),
+                            size.height * 0.11f,
+                            alpha = 0.10f + 0.02f * (i % 3)
+                        )
+                    }
+                }
+            }
+        }
+        DogIllustration(
+            seed = seed,
+            context = context,
+            title = title,
+            breedName = breedName,
+            modifier = Modifier.fillMaxSize(0.72f)
+        )
+    }
+}
+
+/**
+ * Onboarding stage art, ready to wire when Onboarding.kt is free
+ * (it was mid-compile-fix during this lane, so no call site was
+ * touched). Each stage says where the owner is: home for welcome,
+ * a heart for the name, the breed's own dog for the breed step,
+ * a target while the plan builds, a ribbon when it is ready.
+ * Suggested call sites, one line each:
+ *   WelcomeStep  -> OnboardingArt(stage = "welcome", modifier = size(190.dp))
+ *   name step    -> OnboardingArt(stage = "name", dogName = name, size(72.dp))
+ *   breed step   -> OnboardingArt(stage = "breed", breedName = breed, size(120.dp))
+ *   BuildingStep -> OnboardingArt(stage = "building", dogName = dogName, size(180.dp))
+ *   plan ready   -> OnboardingArt(stage = "ready", dogName = dog.name, size(104.dp))
+ */
+@Composable
+fun OnboardingArt(
+    stage: String,
+    modifier: Modifier = Modifier,
+    dogName: String = "",
+    breedName: String = ""
+) {
+    val s = stage.lowercase()
+    val (title, context) = when {
+        s.hasAny("welcome", "home") -> "Welcome home" to ArtContext.Profile
+        s.hasAny("name") -> "Love, $dogName" to ArtContext.Profile
+        s.hasAny("breed") -> "" to ArtContext.Breed
+        s.hasAny("build", "plan") -> "Building the plan" to ArtContext.Course
+        s.hasAny("ready", "done", "complete") -> "Plan complete" to ArtContext.Celebration
+        else -> "Welcome home" to ArtContext.Profile
+    }
+    DogIllustration(
+        // Stable while the name is being typed; once the plan builds,
+        // the same seeded dog as the profile avatar (DogAvatar's seed).
+        seed = when {
+            s.hasAny("build", "plan", "ready", "done", "complete") &&
+                dogName.isNotBlank() ->
+                abs(dogName.trim().lowercase().hashCode())
+            breedName.isNotBlank() -> artSeedFor(breedName)
+            else -> artSeedFor(stage)
+        },
+        context = context,
+        title = title,
+        breedName = breedName,
+        modifier = modifier
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -833,8 +1477,8 @@ fun CelebrationBurst(
     val particles = remember(trigger) {
         val random = Random(trigger * 7919 + 13)
         val palette = listOf(
-            PawColors.Amber, PawColors.TealBright, PawColors.Coral,
-            PawColors.Sage, PawColors.AmberBright, PawColors.Sky, PawColors.Rose
+            PawColors.Berry, Color(0xFFB07D2B), Color(0xFFA84A28),
+            PawColors.BerryBright, Color(0xFFF0C987), PawColors.InkSoft
         )
         List(46) { i ->
             Particle(
@@ -862,7 +1506,7 @@ fun CelebrationBurst(
         // expanding halo ring
         val ringT = (t / 0.45f).coerceIn(0f, 1f)
         drawCircle(
-            color = PawColors.Amber,
+            color = PawColors.Berry,
             radius = reach * 0.42f * FastOutSlowInEasing.transform(ringT),
             center = origin,
             alpha = 0.35f * (1f - ringT),
@@ -935,7 +1579,7 @@ fun StreakFlame(
         modifier = modifier
             .height(40.dp)
             .clip(RoundedCornerShape(percent = 50))
-            .background(if (lit) PawColors.Peach else MaterialTheme.colorScheme.surfaceVariant)
+            .background(if (lit) Color(0xFFFBF0DC) else MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 12.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = when {
@@ -947,7 +1591,7 @@ fun StreakFlame(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Canvas(modifier = Modifier.size(22.dp).clearAndSetSemantics { }) {
-            val pen = Pen(this, if (lit) PawColors.AmberDeep else PawColors.InkSoft)
+            val pen = Pen(this, if (lit) Color(0xFF8A5A10) else PawColors.InkSoft)
             // Flame leans and stretches with the flicker, anchored at its base.
             val lean = (flicker - 0.5f) * 5f
             val stretch = 1f + (flicker - 0.5f) * 0.10f
@@ -968,13 +1612,7 @@ fun StreakFlame(
                         cubicTo(pen.p(10.3f, 9.2f).x, pen.p(10.3f, 9.2f).y, pen.p(10.9f, 5.6f).x, pen.p(10.9f, 5.6f).y, a.x, a.y)
                         close()
                     }
-                    drawPath(
-                        outer,
-                        brush = Brush.verticalGradient(
-                            listOf(PawColors.AmberBright, PawColors.Amber, Color(0xFFEA580C)),
-                            startY = pen.p(12f, 2.4f).y, endY = pen.p(12f, 21f).y
-                        )
-                    )
+                    drawPath(outer, Color(0xFFC96A3E))
                     val inner = Path().apply {
                         val a = pen.p(12f, 10.5f)
                         moveTo(a.x, a.y)
@@ -994,8 +1632,8 @@ fun StreakFlame(
         Text(
             text = streak.coerceAtLeast(0).toString(),
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = if (lit) PawColors.AmberDeep else MaterialTheme.colorScheme.onSurfaceVariant
+            fontWeight = FontWeight.Medium,
+            color = if (lit) Color(0xFF8A5A10) else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

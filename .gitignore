@@ -9,3 +9,7 @@ local.properties
 .idea/
 *.iml
 captures/
+.DS_Store
+dogresources/
+cloudflare-packs/
+/assets/

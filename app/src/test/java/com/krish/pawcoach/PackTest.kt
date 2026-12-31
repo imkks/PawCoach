@@ -27,12 +27,12 @@ class PackTest {
 
     // ---- manifest / registry ----
     @Test
-    fun builtInRegistry_hasAll70Packs() {
+    fun builtInRegistry_hasAll72Packs() {
         val registry = PackRegistry.builtIn()
-        assertEquals(70, registry.size)
-        assertEquals(70, registry.entries.map { it.id }.toSet().size)
+        assertEquals(72, registry.size)
+        assertEquals(72, registry.entries.map { it.id }.toSet().size)
         assertEquals(1, registry.bundled().size)
-        assertEquals(69, registry.downloadable().size)
+        assertEquals(71, registry.downloadable().size)
         assertEquals(PackConfig.CORE_PACK_ID, registry.bundled()[0].id)
     }
 
@@ -169,9 +169,9 @@ class PackTest {
     @Test
     fun migration_allPacksCovered() {
         val states = migrateAllPackStates(emptyMap(), PackRegistry.builtIn())
-        assertEquals(70, states.size)
+        assertEquals(72, states.size)
         assertEquals(PackState.Installed, states["core"]!!.state)
-        assertEquals(69, states.values.count { it.state == PackState.Placeholder })
+        assertEquals(71, states.values.count { it.state == PackState.Placeholder })
     }
 
     // ---- storage accounting ----
@@ -201,5 +201,30 @@ class PackTest {
         assertEquals("512 B", formatBytes(512L))
         assertEquals("1.0 KB", formatBytes(1024L))
         assertEquals("10 MB", formatBytes(10L * 1024L * 1024L))
+    }
+
+    @Test
+    fun cloudflareManifest_parsesRealPacksWithChecksumsAndUrls() {
+        val manifestFile = java.io.File("src/main/assets/packs-manifest.json")
+        assertTrue("packs-manifest.json must exist", manifestFile.isFile)
+        val registry = PackRegistry.parseManifest(manifestFile.readText(Charsets.UTF_8))
+        val ready = registry.downloadable().filter { !it.isPlaceholder }
+        // 9 GoDog video + health-media + woofz-media + woofz-audio + breed-media + solver-media + scene-media.
+        assertEquals(16, ready.size)
+        assertNotNull(registry.byId("woofz-media.all"))
+        assertNotNull(registry.byId("woofz-audio.sfx"))
+        assertNotNull(registry.byId("breed-media.all"))
+        assertNotNull(registry.byId("solver-media.all"))
+        assertTrue(ready.any { it.id == "solver-media.all" })
+        assertNotNull(registry.byId("scene-media.all"))
+        assertTrue(ready.any { it.id == "scene-media.all" })
+        assertTrue(ready.all { it.sha256.length == 64 })
+        assertTrue(ready.all { (it.estSizeMb ?: 0.0) > 0.0 })
+        val basic = registry.byId("gd-video.basic")!!
+        assertEquals(
+            "https://pub-9795bd2cdfde40f59e838bdbbfb4f603.r2.dev/packs/gd-video.basic/1.0.0.zip",
+            basic.downloadUrl(com.krish.pawcoach.platform.FeatureFlags.CDN_BASE_URL)
+        )
+        assertTrue(com.krish.pawcoach.platform.FeatureFlags.isCdnConfigured())
     }
 }

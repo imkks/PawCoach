@@ -25,14 +25,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.krish.pawcoach.data.AutoDownloadMode
+import com.krish.pawcoach.data.AutoDownloadPlanner
+import com.krish.pawcoach.data.CurriculumPath
+import com.krish.pawcoach.data.formatBytes
+import com.krish.pawcoach.platform.AutoDownloads
+import com.krish.pawcoach.platform.PackManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,18 +55,18 @@ import com.krish.pawcoach.ui.Route
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.components.ChipPill
-import com.krish.pawcoach.ui.components.PawCard
+import com.krish.pawcoach.ui.components.PawProgressBar
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
 import com.krish.pawcoach.ui.components.SectionTitle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val Amber = Color(0xFFF59E0B)
-private val Coral = Color(0xFFE0654F)
-private val Teal = Color(0xFF1B5E5A)
 
 /**
- * Settings: Premium status, appearance, notifications, language, backup
+ * Settings: appearance, notifications, language, backup
  * export/import via the system file picker (SAF), re-run quiz, reset, and
  * an honest about/seed-content note. Everything stays on this phone.
  */
@@ -74,10 +84,9 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         message = if (granted) {
-            "Notifications on — care reminders will nudge you on the day."
+            "Notifications on."
         } else {
-            "Notifications stay off in Android settings. Reminders still " +
-                "show in Care; you just won't get the nudge."
+            "Off in Android settings."
         }
     }
 
@@ -85,18 +94,16 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
         if (uri == null) {
-            message = "Export cancelled — nothing was written."
+            message = "Export cancelled."
         } else {
             message = try {
                 val json = vm.exportBackup()
                 context.contentResolver.openOutputStream(uri)?.use { stream ->
                     stream.write(json.toByteArray(Charsets.UTF_8))
                 } ?: throw IllegalStateException("Could not open the chosen file")
-                "Backup saved. Keep it somewhere safe — it holds every dog, " +
-                    "streak, reminder and walk."
+                "Backup saved."
             } catch (e: Exception) {
-                "Export failed (${e.message ?: "unknown error"}). " +
-                    "Try a different folder."
+                "Export failed (${e.message ?: "unknown error"})."
             }
         }
     }
@@ -105,7 +112,7 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri == null) {
-            message = "Import cancelled — your current data is untouched."
+            message = "Import cancelled."
         } else {
             message = try {
                 val json = context.contentResolver.openInputStream(uri)
@@ -113,18 +120,18 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                     ?.use { it.readText() }
                     ?: throw IllegalStateException("Could not open the chosen file")
                 if (vm.importBackup(json)) {
-                    "Backup imported. Welcome back — streaks, dogs and all."
+                    "Backup imported."
                 } else {
-                    "That file isn't a PawCoach backup, so nothing was changed."
+                    "Not a PawCoach backup."
                 }
             } catch (e: Exception) {
-                "Import failed (${e.message ?: "unknown error"}). " +
-                    "Your current data is untouched."
+                "Import failed (${e.message ?: "unknown error"}). Data untouched."
             }
         }
     }
 
     LazyColumn(
+        state = androidx.compose.foundation.lazy.rememberLazyListState(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -132,19 +139,17 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
         item {
             ScreenHeader(
                 title = "Settings",
-                subtitle = "Everything lives on this phone",
                 onBack = back
             )
         }
 
         if (message != null) {
             item {
-                PawCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                         PawIcon(
                             name = PawIconName.Check,
                             modifier = Modifier.size(24.dp),
-                            tint = Teal
+                            tint = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
@@ -152,128 +157,159 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f)
                         )
-                    }
                 }
             }
         }
 
+        // ---- Videos: auto-download, quiet progress -------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Content packs & storage", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("70 packs planned. Core catalogue is bundled; video/language packs download once, then work offline. Placeholder packs install locally for review.", style = MaterialTheme.typography.bodyMedium)
-                    PrimaryButton(text = "Open pack manager", modifier = Modifier.fillMaxWidth()) { nav(Route.PackManager) }
-                    Text("Content version: " + com.krish.pawcoach.platform.FeatureFlags.CONTENT_VERSION + " • Paywall enabled: " + com.krish.pawcoach.platform.FeatureFlags.PAYWALL_ENABLED, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-
-        // ---- Premium ---------------------------------------------------------
-        item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PawIcon(
-                        name = PawIconName.Sparkle,
-                        modifier = Modifier.size(28.dp),
-                        tint = Amber
+            val scope = rememberCoroutineScope()
+            val registry = remember(context) { PackManager.loadManifest(context) }
+            val dog = user.activeDog()
+            val path = remember(dog?.programmeId, dog?.ageGroup) {
+                dog?.let {
+                    CurriculumPath.queueForAnchor(
+                        it.programmeId, CurriculumPath.bandOf(it.ageGroup)
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (user.premium) {
-                                "Premium is active"
-                            } else {
-                                "Free plan"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (user.premium) {
-                                "Every programme, solver and guide is unlocked."
-                            } else {
-                                "Starter programme and tools are yours. " +
-                                    "Premium opens the full library."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                if (!user.premium) {
-                    PrimaryButton(
-                        text = "See Premium",
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = PawIconName.Sparkle
-                    ) { nav(Route.Paywall) }
-                    Spacer(Modifier.height(12.dp))
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Prototype Premium toggle",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "For testing only — unlocks Premium locally, " +
-                                "no purchase involved. Removed before release.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = user.premium,
-                        onCheckedChange = { vm.setPremium(it) },
-                        modifier = Modifier.semantics {
-                            contentDescription = "Prototype Premium toggle"
-                        }
-                    )
+                }.orEmpty()
+            }
+            var mode by remember { mutableStateOf(AutoDownloads.mode(context)) }
+            var paused by remember { mutableStateOf(AutoDownloads.isPaused(context)) }
+            var refresh by remember { mutableIntStateOf(0) }
+            val autoWorks by remember(context) {
+                WorkManager.getInstance(context.applicationContext)
+                    .getWorkInfosForUniqueWorkFlow(AutoDownloads.UNIQUE_WORK_NAME)
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val autoWork = autoWorks.firstOrNull()
+            val finishedCount = autoWorks.count { it.state.isFinished }
+            val currentPackId = autoWork?.progress?.getString(PackManager.KEY_PACK_ID)
+            var installedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+            var storageBytes by remember { mutableStateOf(0L) }
+            var failedCount by remember { mutableIntStateOf(0) }
+            LaunchedEffect(finishedCount, refresh, currentPackId) {
+                withContext(Dispatchers.IO) {
+                    installedIds = PackManager.installedPacks(context).map { it.id }.toSet()
+                    storageBytes = PackManager.storageUsedBytes(context)
+                    failedCount = AutoDownloads.failedPackIds(context).size
                 }
             }
-        }
-
-        // ---- Appearance ---------------------------------------------------------
-        item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(title = "Appearance")
-                Spacer(Modifier.height(6.dp))
+            val activePackId = autoWork?.progress?.getString(PackManager.KEY_PACK_ID)
+                ?.takeIf { autoWork?.state == WorkInfo.State.RUNNING }
+            val installedOnly = AutoDownloadPlanner.progress(registry.entries, installedIds)
+            // KEY_BYTES is overall done bytes; the in-flight pack's partial
+            // is the remainder beyond installed packs' estimated sizes.
+            val activePartial = ((autoWork?.progress?.getLong(PackManager.KEY_BYTES, 0L) ?: 0L) -
+                installedOnly.doneBytes).coerceAtLeast(0L)
+            val progress = AutoDownloadPlanner.progress(
+                registry.entries, installedIds,
+                activePackId = activePackId,
+                activePackBytes = activePartial
+            )
+            val running = autoWork?.state == WorkInfo.State.RUNNING
+            val waiting = autoWork?.state == WorkInfo.State.ENQUEUED ||
+                autoWork?.state == WorkInfo.State.BLOCKED
+            val percent = autoWork?.progress?.getInt(PackManager.KEY_PROGRESS, -1) ?: -1
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionTitle(title = "Videos")
                 Text(
-                    text = "Dark mode is kind to eyes on late-night toilet trips.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = when {
+                        progress.complete -> "Ready"
+                        failedCount > 0 && !running && !waiting ->
+                            "Failed"
+                        mode == AutoDownloadMode.OFF -> "Off"
+                        paused -> "Paused"
+                        running && percent in 0..100 -> "Downloading · $percent%"
+                        running -> "Downloading"
+                        waiting && mode == AutoDownloadMode.WIFI_ONLY -> "Wi-Fi"
+                        waiting -> "Waiting"
+                        else -> "Automatic"
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
                 )
-                Spacer(Modifier.height(14.dp))
+                if ((running || waiting) && percent in 0..100) {
+                    PawProgressBar(
+                        progress = percent / 100f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                AboutRow(
+                    "Packs",
+                    "${progress.installedPacks} of ${progress.totalPacks} · " +
+                        "${formatBytes(progress.doneBytes)} of ${formatBytes(progress.totalBytes)}"
+                )
+                AboutRow("Storage", formatBytes(storageBytes))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ChipPill(
-                        text = "System",
-                        selected = user.darkMode == 0,
-                        onClick = { vm.setDarkMode(0) }
-                    )
-                    ChipPill(
-                        text = "Light",
-                        selected = user.darkMode == 1,
-                        onClick = { vm.setDarkMode(1) }
-                    )
-                    ChipPill(
-                        text = "Dark",
-                        selected = user.darkMode == 2,
-                        onClick = { vm.setDarkMode(2) }
-                    )
+                    ChipPill("Wi-Fi only", selected = mode == AutoDownloadMode.WIFI_ONLY) {
+                        mode = AutoDownloadMode.WIFI_ONLY
+                        scope.launch(Dispatchers.IO) {
+                            AutoDownloads.setMode(context, AutoDownloadMode.WIFI_ONLY, path)
+                            refresh++
+                        }
+                    }
+                    ChipPill("Any", selected = mode == AutoDownloadMode.ANY_NETWORK) {
+                        mode = AutoDownloadMode.ANY_NETWORK
+                        scope.launch(Dispatchers.IO) {
+                            AutoDownloads.setMode(context, AutoDownloadMode.ANY_NETWORK, path)
+                            refresh++
+                        }
+                    }
+                    ChipPill("Off", selected = mode == AutoDownloadMode.OFF) {
+                        mode = AutoDownloadMode.OFF
+                        scope.launch(Dispatchers.IO) {
+                            AutoDownloads.setMode(context, AutoDownloadMode.OFF, path)
+                            refresh++
+                        }
+                    }
+                }
+                if (!progress.complete && mode != AutoDownloadMode.OFF) {
+                    SecondaryButton(
+                        text = if (paused) "Resume" else "Pause",
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        paused = !paused
+                        scope.launch(Dispatchers.IO) {
+                            if (paused) AutoDownloads.pause(context)
+                            else AutoDownloads.resume(context, path)
+                            refresh++
+                        }
+                    }
+                }
+                if (failedCount > 0 && !running && !waiting) {
+                    SecondaryButton(text = "Retry", modifier = Modifier.fillMaxWidth()) {
+                        scope.launch(Dispatchers.IO) {
+                            AutoDownloads.retryFailed(context, path)
+                            refresh++
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Appearance --------------------------------------------------------
+        item {
+            Column {
+                SectionTitle(title = "Appearance")
+                Spacer(Modifier.height(8.dp))
+                AboutRow("Theme", "Biscuit & Berry")
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ChipPill("System", selected = user.darkMode == 0, onClick = { vm.setDarkMode(0) })
+                    ChipPill("Light", selected = user.darkMode == 1, onClick = { vm.setDarkMode(1) })
+                    ChipPill("Dark", selected = user.darkMode == 2, onClick = { vm.setDarkMode(2) })
                 }
             }
         }
 
         // ---- Notifications ---------------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -281,21 +317,14 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                     PawIcon(
                         name = PawIconName.Bell,
                         modifier = Modifier.size(26.dp),
-                        tint = Teal
+                        tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Care reminders",
+                            text = "Reminders",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "A gentle nudge on the day a vaccination, " +
-                                "vet visit or groom is due. Local only — " +
-                                "no push servers, no tracking.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     Switch(
@@ -314,10 +343,9 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                                 )
                             } else {
                                 message = if (enabled) {
-                                    "Reminders on. New reminders will nudge " +
-                                        "you on the day."
+                                    "Reminders on."
                                 } else {
-                                    "Reminders off. Due dates still show in Care."
+                                    "Reminders off."
                                 }
                             }
                         },
@@ -331,9 +359,9 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
 
         // ---- Language ---------------------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
                 SectionTitle(title = "Language")
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -343,56 +371,27 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                         selected = user.language == "en",
                         onClick = { vm.setLanguage("en") }
                     )
-                    listOf("Hindi", "Spanish", "German", "Portuguese").forEach { name ->
-                        ChipPill(
-                            text = "$name · soon",
-                            selected = false,
-                            onClick = {
-                                message = "$name arrives with its content pack — " +
-                                    "lessons are translated properly, not " +
-                                    "machine-dumped."
-                            }
-                        )
-                    }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "More languages arrive with translated content " +
-                        "packs, so training advice reads naturally in each one.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 
         // ---- Backup ---------------------------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
                 SectionTitle(title = "Backup")
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "PawCoach has no account and no server, so your " +
-                        "backup file is your safety net. Export before " +
-                        "changing phones; import to pick up exactly where " +
-                        "you left off.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(14.dp))
-                PrimaryButton(
-                    text = "Export backup",
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = PawIconName.Download
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton(
+                    text = "Export",
+                    modifier = Modifier.fillMaxWidth()
                 ) { exportLauncher.launch("pawcoach-backup.json") }
                 Spacer(Modifier.height(10.dp))
                 SecondaryButton(
-                    text = "Import backup",
+                    text = "Import",
                     modifier = Modifier.fillMaxWidth()
                 ) { importLauncher.launch(arrayOf("*/*")) }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Importing replaces the data currently in the app. " +
-                        "Export first if you want to keep both.",
+                    text = "Replaces data.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -401,76 +400,51 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
 
         // ---- Plan & data ------------------------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(title = "Plan & data")
-                Spacer(Modifier.height(14.dp))
+            Column {
+                SectionTitle(title = "Data")
+                Spacer(Modifier.height(10.dp))
                 SecondaryButton(
-                    text = "Re-run the quiz",
+                    text = "Quiz",
                     modifier = Modifier.fillMaxWidth()
                 ) { nav(Route.Onboarding) }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Answer the questions again to rebuild the training " +
-                        "plan — handy after a house move, a new puppy stage, " +
-                        "or a change of goals.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(18.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = { showResetConfirm = true }) {
                     PawIcon(
                         name = PawIconName.Trash,
-                        modifier = Modifier.size(24.dp),
-                        tint = Coral
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.error
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Reset everything",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Coral
-                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Reset", color = MaterialTheme.colorScheme.error)
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Deletes every dog, streak, reminder, diary note " +
-                        "and walk from this phone. There is no undo and no " +
-                        "server copy — export a backup first if in doubt.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                SecondaryButton(
-                    text = "Reset all data",
-                    modifier = Modifier.fillMaxWidth()
-                ) { showResetConfirm = true }
             }
         }
 
         // ---- About ---------------------------------------------------------------------------
         item {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
-                SectionTitle(title = "About PawCoach")
-                Spacer(Modifier.height(10.dp))
+            var showNote by remember { mutableStateOf(false) }
+            Column {
+                SectionTitle(title = "Privacy & about")
+                Spacer(Modifier.height(8.dp))
                 AboutRow("Version", "1.0.0-prototype")
-                AboutRow("Works", "Fully offline · no account · no internet permission")
-                AboutRow("Your data", "Stored only on this phone")
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = ui.content.meta.note.ifBlank {
-                        "This build uses original placeholder seed content " +
-                            "(sample dog: Milo) while the full content pack " +
-                            "is prepared. Programmes, lessons, articles and " +
-                            "breeds will be replaced with the real catalogue " +
-                            "before release."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 if (ui.content.meta.version.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
+                    AboutRow("Content", ui.content.meta.version)
+                }
+                TextButton(onClick = { showNote = !showNote }) {
+                    Text(if (showNote) "Less" else "Privacy & notes")
+                }
+                if (showNote) {
                     Text(
-                        text = "Content pack: ${ui.content.meta.version} (seed)",
+                        text = listOf(
+                            "On this phone. Nothing uploaded.",
+                            "Videos download automatically (Wi-Fi setting above).",
+                            "Safety + check: always free.",
+                            "Breed ratings: tendencies, not destiny.",
+                            "Import replaces data. Export first.",
+                            ui.content.meta.note.ifBlank {
+                                "Placeholder seed content until the full pack."
+                            }
+                        ).joinToString("\n"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -482,13 +456,10 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text("Reset everything?") },
+            title = { Text("Reset?") },
             text = {
                 Text(
-                    "Every dog, streak, point, reminder, diary note and walk " +
-                        "will be deleted from this phone. This cannot be " +
-                        "undone. Export a backup first if you might want " +
-                        "this data back."
+                    "All data deleted. No undo."
                 )
             },
             confirmButton = {
@@ -497,12 +468,12 @@ fun SettingsScreen(vm: PawViewModel, nav: (Route) -> Unit, back: () -> Unit) {
                     vm.resetAll()
                     nav(Route.Onboarding)
                 }) {
-                    Text("Yes, reset everything", color = Coral)
+                    Text("Reset", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
-                    Text("Keep my data")
+                    Text("Keep")
                 }
             }
         )
@@ -519,7 +490,7 @@ private fun AboutRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.width(110.dp)
         )
         Text(

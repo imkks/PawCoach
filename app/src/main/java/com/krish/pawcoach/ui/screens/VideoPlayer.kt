@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +38,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,63 +61,57 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.krish.pawcoach.ui.art.DogIllustration
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
-import com.krish.pawcoach.ui.components.ChipPill
-import com.krish.pawcoach.ui.components.PawCard
 import com.krish.pawcoach.ui.components.PrimaryButton
 import com.krish.pawcoach.ui.components.ScreenHeader
-import com.krish.pawcoach.ui.components.SecondaryButton
-import com.krish.pawcoach.ui.components.SectionTitle
-import com.krish.pawcoach.ui.theme.PawColors
+import com.krish.pawcoach.data.PackImagePaths
+import com.krish.pawcoach.platform.AutoDownloads
+import com.krish.pawcoach.platform.MediaEngine
+import com.krish.pawcoach.platform.PackManager
+import com.krish.pawcoach.platform.PackReady
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
- * Lesson video player (Lane C).
+ * Lesson video player.
  *
- * Real playback via [VideoView] when [videoUri] is non-null (local pack
- * file or content URI). When null, shows the designed not-downloaded state
- * with a download-pack CTA — the common case until media packs land.
- *
- * Picture-in-picture: [onPip] is the integration seam. The coordinator /
- * MainActivity owns `enterPictureInPictureMode` (needs
- * `android:supportsPictureInPicture="true"` in the manifest and the current
- * position/ratio); this composable only exposes the affordance and keeps
- * playback state in one place so PiP can adopt it.
+ * Videos auto-download in the background; there is no download button
+ * here, ever. Ready: it plays. Not ready: one short line. No PiP or
+ * captions UI until those actually exist — dead controls are worse
+ * than none.
  */
 
 data class ChapterUi(val title: String, val startSec: Int)
-
-fun v2PlaceholderChapters(): List<ChapterUi> = listOf(
-    ChapterUi("Why this works", 0),
-    ChapterUi("Setup and treats", 45),
-    ChapterUi("First reps", 120),
-    ChapterUi("Common mistakes", 240),
-    ChapterUi("Making it harder", 330)
-)
 
 @Composable
 fun LessonVideoPlayer(
     title: String,
     videoUri: String? = null,
-    chapters: List<ChapterUi> = v2PlaceholderChapters(),
-    captionsAvailable: Boolean = false,
+    chapters: List<ChapterUi> = emptyList(),
     onBack: () -> Unit,
     onComplete: () -> Unit = {},
-    onDownloadPack: () -> Unit = {},
-    onPip: () -> Unit = {}
+    /**
+     * False when no video pack exists for this lesson at all (Woofz):
+     * the honest state is "No video for this lesson", never an
+     * "Arriving" that cannot resolve. Session hides its row then;
+     * this guards a restored/deep-linked route.
+     */
+    videoExpected: Boolean = true
 ) {
     val haptics = LocalHapticFeedback.current
     var playing by remember(videoUri) { mutableStateOf(false) }
     var prepared by remember(videoUri) { mutableStateOf(false) }
-    var positionSec by remember(videoUri) { mutableFloatStateOf(0f) }
+    var positionSec by rememberSaveable(videoUri) { mutableFloatStateOf(0f) }
     var durationSec by remember(videoUri) { mutableIntStateOf(0) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var captionsOn by remember { mutableStateOf(false) }
+    var speed by rememberSaveable { mutableFloatStateOf(1f) }
     var completed by remember { mutableStateOf(false) }
     var error by remember(videoUri) { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
     var scrubbing by remember { mutableStateOf(false) }
     var videoView by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
     val speeds = listOf(0.75f, 1f, 1.25f, 1.5f)
     val hasVideo = !videoUri.isNullOrBlank()
 
@@ -152,8 +149,10 @@ fun LessonVideoPlayer(
     LaunchedEffect(speed, prepared, retryKey) {
         if (prepared) {
             runCatching {
-                videoView?.let { view ->
-                    /* speed applied via MediaPlayer in prepared listener */
+                mediaPlayer?.let { mp ->
+                    val wasPlaying = mp.isPlaying
+                    mp.playbackParams = mp.playbackParams.setSpeed(speed)
+                    if (!wasPlaying) mp.pause()
                 }
             }
         }
@@ -192,10 +191,11 @@ fun LessonVideoPlayer(
     ) {
         ScreenHeader(
             title = title,
-            subtitle = if (hasVideo) "Lesson video" else "Video not downloaded yet",
+            subtitle = when { hasVideo -> null; videoExpected -> "Arriving"; else -> null },
             onBack = onBack
         )
         LazyColumn(
+            state = androidx.compose.foundation.lazy.rememberLazyListState(),
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -205,13 +205,13 @@ fun LessonVideoPlayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(PawColors.TealDeep)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.scrim)
                         .semantics {
                             contentDescription = when {
                                 error != null -> "Video failed to load"
                                 hasVideo -> "Lesson video player"
-                                else -> "Video placeholder, not downloaded"
+                                else -> if (videoExpected) "Video arriving" else "No video for this lesson"
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -224,13 +224,13 @@ fun LessonVideoPlayer(
                             PawIcon(
                                 PawIconName.Close,
                                 modifier = Modifier.size(40.dp),
-                                tint = PawColors.AmberBright
+                                tint = MaterialTheme.colorScheme.secondaryContainer
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
                                 text = "This video would not play",
                                 style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 color = Color.White,
                                 textAlign = TextAlign.Center
                             )
@@ -259,12 +259,20 @@ fun LessonVideoPlayer(
                                         videoView = view
                                         view.setVideoURI(Uri.parse(videoUri))
                                         view.setOnPreparedListener { player ->
+                                            mediaPlayer = player
                                             prepared = true
                                             durationSec =
                                                 (player.duration / 1000).coerceAtLeast(0)
                                             runCatching {
                                                 player.playbackParams =
                                                     player.playbackParams.setSpeed(speed)
+                                            }
+                                            // Rotation / process death:
+                                            // resume where the owner was.
+                                            if (positionSec > 1f) {
+                                                view.seekTo(
+                                                    (positionSec * 1000).roundToInt()
+                                                )
                                             }
                                         }
                                         view.setOnCompletionListener {
@@ -275,9 +283,8 @@ fun LessonVideoPlayer(
                                                 onComplete()
                                             }
                                         }
-                                        view.setOnErrorListener { _, what, _ ->
-                                            error =
-                                                "Playback error ($what). The pack file may be incomplete — re-download it from Content packs."
+                                        view.setOnErrorListener { _, _, _ ->
+                                            error = "Try again."
                                             playing = false
                                             true
                                         }
@@ -295,7 +302,7 @@ fun LessonVideoPlayer(
                                     modifier = Modifier
                                         .size(76.dp)
                                         .clip(CircleShape)
-                                        .background(PawColors.amberGradient)
+                                        .background(MaterialTheme.colorScheme.primary)
                                         .clickable(role = Role.Button) { togglePlay() }
                                         .semantics { contentDescription = "Play video" },
                                     contentAlignment = Alignment.Center
@@ -303,7 +310,7 @@ fun LessonVideoPlayer(
                                     PawIcon(
                                         PawIconName.Play,
                                         modifier = Modifier.size(36.dp),
-                                        tint = PawColors.Ink
+                                        tint = MaterialTheme.colorScheme.onPrimary
                                     )
                                 }
                             }
@@ -328,59 +335,21 @@ fun LessonVideoPlayer(
                                 happy = true,
                                 modifier = Modifier.size(110.dp)
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             Text(
-                                text = "Video lives in a content pack",
+                                text = if (videoExpected) "Video arriving." else "No video for this lesson.",
                                 style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 color = Color.White,
                                 textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Download the pack once and this lesson plays offline, chapters and captions included. PLACEHOLDER until media packs land.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f),
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            PrimaryButton(
-                                text = "Download video pack",
-                                icon = PawIconName.Download,
-                                onClick = onDownloadPack
                             )
                         }
                     }
                 }
             }
 
-            if (captionsOn) {
-                item(key = "captions") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(PawColors.Ink)
-                            .padding(horizontal = 18.dp, vertical = 14.dp)
-                    ) {
-                        Text(
-                            text = if (captionsAvailable) {
-                                activeChapter?.let { "[${it.title}]" }
-                                    ?: "[Captions on]"
-                            } else {
-                                "[Captions PLACEHOLDER — subtitle track arrives with the language pack]"
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
             item(key = "controls") {
-                PawCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     if (hasVideo && error == null) {
                         Slider(
                             value = positionSec.coerceIn(
@@ -405,136 +374,83 @@ fun LessonVideoPlayer(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                fmtVideoClock(positionSec.roundToInt()),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                if (durationSec > 0) fmtVideoClock(durationSec) else "--:--",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            MetaLine(fmtVideoClock(positionSec.roundToInt()))
+                            MetaLine(
+                                if (durationSec > 0) fmtVideoClock(durationSec) else "--:--"
                             )
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PrimaryButton(
-                                text = if (playing) "Pause" else "Play",
-                                icon = if (playing) PawIconName.Pause else PawIconName.Play,
-                                enabled = prepared,
-                                modifier = Modifier.weight(1f)
-                            ) { togglePlay() }
-                            SecondaryButton(
-                                text = "Picture in picture",
-                                modifier = Modifier.weight(1f),
-                                onClick = onPip
-                            )
-                        }
+                        PrimaryButton(
+                            text = if (playing) "Pause" else "Play",
+                            icon = if (playing) PawIconName.Pause else PawIconName.Play,
+                            enabled = prepared,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { togglePlay() }
                         Spacer(Modifier.height(16.dp))
-                    }
-
-                    Text(
-                        text = "Playback speed",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(speeds, key = { it }) { option ->
-                            ChipPill(text = "${option}x", selected = speed == option) {
-                                speed = option
+                        MetaLine("Speed")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            items(speeds, key = { it }) { option ->
+                                FilterTab(text = "${option}x", selected = speed == option) {
+                                    speed = option
+                                }
                             }
                         }
-                        item(key = "captions-chip") {
-                            ChipPill(
-                                text = if (captionsAvailable) "Captions" else "Captions (pack)",
-                                selected = captionsOn
-                            ) { captionsOn = !captionsOn }
-                        }
-                    }
-                    if (!captionsAvailable) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Captions ride in the language pack. The toggle above previews the caption bar.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
 
             if (chapters.isNotEmpty()) {
-                item(key = "chapters-title") { SectionTitle(title = "Chapters") }
+                item(key = "chapters-title") { NotebookHead(title = "Chapters") }
                 items(chapters, key = { "${it.startSec}-${it.title}" }) { chapter ->
                     val isActive = hasVideo && chapter == activeChapter
-                    PawCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = if (hasVideo && error == null) {
-                            {
-                                haptics.performHapticFeedback(
-                                    HapticFeedbackType.TextHandleMove
-                                )
-                                seekTo(chapter.startSec.toFloat())
-                            }
-                        } else null
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isActive) PawColors.AmberSoft
-                                        else MaterialTheme.colorScheme.primaryContainer
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                PawIcon(
-                                    name = if (isActive && playing) {
-                                        PawIconName.Pause
-                                    } else {
-                                        PawIconName.Play
-                                    },
-                                    modifier = Modifier.size(22.dp),
-                                    tint = if (isActive) PawColors.AmberDeep
-                                    else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Spacer(Modifier.width(14.dp))
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable(
+                                    enabled = hasVideo && error == null,
+                                    role = Role.Button
+                                ) {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove
+                                    )
+                                    seekTo(chapter.startSec.toFloat())
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PawIcon(
+                                name = if (isActive && playing) {
+                                    PawIconName.Pause
+                                } else {
+                                    PawIconName.Play
+                                },
+                                modifier = Modifier.size(20.dp),
+                                tint = if (isActive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = chapter.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = buildString {
+                                MetaLine(
+                                    buildString {
                                         append(fmtVideoClock(chapter.startSec))
-                                        if (isActive) append("  •  Playing now")
-                                        if (!hasVideo) append("  •  In the video pack")
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        if (isActive) append(" · playing now")
+                                    }
                                 )
                             }
-                            if (isActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(PawColors.AmberSoft)
-                                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "NOW",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = PawColors.AmberDeep
-                                    )
-                                }
-                            }
                         }
+                        NotebookRule()
                     }
                 }
             }
@@ -550,16 +466,16 @@ fun LessonVideoPlayer(
                         completed = true
                         onComplete()
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .border(
                                 1.dp,
                                 MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(14.dp)
+                                RoundedCornerShape(10.dp)
                             )
                             .clickable(role = Role.Button, onClick = onBack)
                             .padding(horizontal = 16.dp),
@@ -575,11 +491,143 @@ fun LessonVideoPlayer(
                         Text(
                             text = "Back to lesson steps",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Demo-video slot (demo-video.all: 23 solvers + 70 commands,
+ * `demo/<kind>-<id>.mp4`). Muted, autoplaying, looping, one tap
+ * to pause/play — no seek/speed chrome for a short demo. While
+ * the pack is absent (placeholder today: generating, not
+ * uploaded) or a file fails to play, [fallback] — the slot's
+ * existing cover art — shows instead, never a blank or an
+ * "arriving" promise. Resolves off the main thread and
+ * re-resolves when a pack lands, so the video swaps in live
+ * over the cover; a missing file boosts the pack, which no-ops
+ * while it is unpublished (AutoDownloads.boost refuses
+ * placeholders) and fronts it once published.
+ */
+@Composable
+fun DemoVideoSlot(
+    kind: String,
+    id: String,
+    title: String,
+    modifier: Modifier = Modifier,
+    fallback: @Composable (Modifier) -> Unit
+) {
+    val context = LocalContext.current
+    val packVersion by PackReady.version.collectAsState()
+    var videoFile by remember(kind, id) { mutableStateOf<File?>(null) }
+    var failed by remember(kind, id) { mutableStateOf(false) }
+    var playing by remember(kind, id) { mutableStateOf(false) }
+    var videoView by remember(kind, id) { mutableStateOf<VideoView?>(null) }
+
+    LaunchedEffect(kind, id, packVersion) {
+        val resolved = withContext(Dispatchers.IO) {
+            PackReady.ensureRefreshed(context)
+            val file = MediaEngine.resolveDemoVideo(context, kind, id)
+            if (file == null &&
+                !PackManager.isInstalled(
+                    context, PackImagePaths.DEMO_VIDEO_PACK_ID
+                )
+            ) {
+                AutoDownloads.boost(
+                    context, PackImagePaths.DEMO_VIDEO_PACK_ID
+                )
+            }
+            file
+        }
+        if (resolved != null) {
+            videoFile = resolved
+            failed = false
+        }
+    }
+
+    // Never keep a demo running behind the owner's back.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, kind, id) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                videoView?.pause()
+                playing = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            videoView?.stopPlayback()
+        }
+    }
+
+    val file = videoFile
+    if (file == null || failed) {
+        fallback(modifier)
+        return
+    }
+
+    Box(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.scrim)
+            .clickable(role = Role.Button) {
+                val view = videoView ?: return@clickable
+                if (playing) {
+                    view.pause()
+                    playing = false
+                } else {
+                    view.start()
+                    playing = true
+                }
+            }
+            .semantics {
+                contentDescription =
+                    "Demo video: $title, tap to " +
+                        if (playing) "pause" else "play"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        key(file.absolutePath) {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).also { view ->
+                        videoView = view
+                        view.setVideoURI(Uri.fromFile(file))
+                        view.setOnPreparedListener { player ->
+                            player.isLooping = true
+                            player.setVolume(0f, 0f)
+                            view.start()
+                            playing = true
+                        }
+                        view.setOnErrorListener { _, _, _ ->
+                            failed = true
+                            playing = false
+                            true
+                        }
+                    }
+                },
+                update = { view -> videoView = view },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (!playing) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center
+            ) {
+                PawIcon(
+                    PawIconName.Play,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary
+                )
             }
         }
     }

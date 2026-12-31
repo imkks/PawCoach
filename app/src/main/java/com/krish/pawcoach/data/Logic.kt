@@ -36,8 +36,10 @@ object Logic {
     // ------------------------------------------------------------------ plan choice
 
     /**
-     * Picks a programme from onboarding answers. Matching is substring-based on normalised
-     * labels, so exact UI wording ("Puppy <6mo", "Calm walks", "Pulling", ...) is not load-bearing.
+     * Picks a programme from onboarding answers. Matching is whole-token based on normalised
+     * labels, so exact UI wording ("Puppy <6mo", "Calm walks", "Pulling", ...) is not load-bearing
+     * and "Recall" can never match "Welcome". Primary onboarding planning is PlanV2.recommendPlan;
+     * this remains the canonical-id fallback for empty packs and demo state.
      *
      * Rules: a puppy always starts on foundations. Otherwise goals score 3 (first-listed goal
      * +1, it is the owner's stated priority), issues score 1-2, young dogs get +1 foundations,
@@ -80,46 +82,69 @@ object Logic {
         return resolveProgramme(winner, content)
     }
 
-    private fun programmeForGoal(goal: String, isYoung: Boolean): String? = when {
-        goal.contains("recall") || goal.contains("come") -> RECALL
-        goal.contains("trick") || goal.contains("bond") || goal.contains("fun") -> TRICKS
-        goal.contains("puppy") || goal.contains("basic") || goal.contains("foundation") -> FOUNDATIONS
-        goal.contains("manner") -> if (isYoung) FOUNDATIONS else CALM_WALKS
-        goal.contains("bark") -> CALM_WALKS
-        goal.contains("walk") || goal.contains("lead") || goal.contains("leash") ||
-            goal.contains("heel") || goal.contains("calm") -> CALM_WALKS
-        else -> null
+    // Whole-token matching only: substring matching once sent Recall owners
+    // to "Welcome to Woofz" because Wel-come contains "come".
+    private fun tokensOf(label: String): Set<String> =
+        norm(label).split(' ').filter { it.isNotEmpty() }.toSet()
+
+    private fun programmeForGoal(goal: String, isYoung: Boolean): String? {
+        val tokens = tokensOf(goal)
+        return when {
+            tokens.any { it in setOf("recall", "come") } -> RECALL
+            tokens.any { it in setOf("trick", "tricks", "bond", "bonding", "fun") } -> TRICKS
+            tokens.any { it in setOf("puppy", "basic", "basics", "foundation", "foundations") } -> FOUNDATIONS
+            tokens.any { it in setOf("manner", "manners") } -> if (isYoung) FOUNDATIONS else CALM_WALKS
+            tokens.any { it in setOf("bark", "barking") } -> CALM_WALKS
+            tokens.any { it in setOf("walk", "walks", "lead", "leash", "heel", "calm") } -> CALM_WALKS
+            else -> null
+        }
     }
 
-    private fun issueSignal(issue: String, isYoung: Boolean): Pair<String, Int>? = when {
-        issue.contains("pull") || issue.contains("lead") || issue.contains("leash") -> CALM_WALKS to 2
-        issue.contains("ignore") || issue.contains("running") || issue.contains("escape") ||
-            issue.contains("recall") -> RECALL to 2
-        issue.contains("separation") || issue.contains("anxious") || issue.contains("alone") -> CALM_WALKS to 2
-        issue.contains("jump") -> (if (isYoung) FOUNDATIONS else CALM_WALKS) to 2
-        issue.contains("toilet") || issue.contains("soiling") || issue.contains("house") ->
-            if (isYoung) FOUNDATIONS to 2 else CALM_WALKS to 1
-        issue.contains("chew") -> if (isYoung) FOUNDATIONS to 1 else CALM_WALKS to 1
-        issue.contains("bark") -> CALM_WALKS to 1
-        issue.contains("none") || issue.contains("no problem") -> TRICKS to 1
-        else -> null
+    private fun issueSignal(issue: String, isYoung: Boolean): Pair<String, Int>? {
+        val tokens = tokensOf(issue)
+        return when {
+            tokens.any { it in setOf("pull", "pulling", "lead", "leash") } -> CALM_WALKS to 2
+            tokens.any { it in setOf("ignore", "ignoring", "running", "escape", "recall") } -> RECALL to 2
+            tokens.any { it in setOf("separation", "anxious", "anxiety", "alone") } -> CALM_WALKS to 2
+            tokens.any { it in setOf("jump", "jumping") } -> (if (isYoung) FOUNDATIONS else CALM_WALKS) to 2
+            tokens.any { it in setOf("toilet", "potty", "soiling") } ->
+                if (isYoung) FOUNDATIONS to 2 else CALM_WALKS to 1
+            tokens.any { it in setOf("chew", "chewing", "bite", "biting", "nipping") } ->
+                if (isYoung) FOUNDATIONS to 1 else CALM_WALKS to 1
+            tokens.any { it in setOf("bark", "barking") } -> CALM_WALKS to 1
+            tokens.any { it in setOf("none", "smooth") } -> TRICKS to 1
+            else -> null
+        }
     }
 
     private fun resolveProgramme(id: String, content: ContentPack): String {
         val programmes = safeList(content.programmes)
         if (programmes.isEmpty()) return id
-        if (programmes.any { it.id == id }) return id
+        // Never resolve to an empty programme or an orphan-lesson bucket.
+        val eligible = programmes.filter { p ->
+            val lessonCount = if (safeList(p.lessonIds).isNotEmpty()) safeList(p.lessonIds).size
+                else safeList(content.lessons).count { it.programmeId == p.id }
+            lessonCount in 1..60 &&
+                p.id !in setOf("wz-prog-orphan-training", "wz-prog-orphan-plan") &&
+                norm(p.title) !in setOf("more training lessons", "personal plan lessons")
+        }
+        val pool = eligible.ifEmpty { programmes }
+        pool.firstOrNull { it.id == id }?.let { return it.id }
         val keywords = when (id) {
-            FOUNDATIONS -> listOf("foundation", "puppy", "basic")
-            CALM_WALKS -> listOf("walk", "lead", "leash", "calm")
+            FOUNDATIONS -> listOf("foundation", "foundations", "puppy", "basic", "basics")
+            CALM_WALKS -> listOf("walk", "walks", "walking", "lead", "leash", "calm")
             RECALL -> listOf("recall", "come")
-            else -> listOf("trick", "bond")
+            else -> listOf("trick", "tricks", "bond", "bonding", "circus", "games")
         }
-        val themed = programmes.firstOrNull { p ->
-            val hay = norm("${p.id} ${p.title} ${p.category}")
-            keywords.any { hay.contains(it) }
-        }
-        return (themed ?: programmes.firstOrNull { !it.premium } ?: programmes.first()).id
+        val themed = pool.withIndex()
+            .filter { (_, p) ->
+                val tokens = tokensOf("${p.id} ${p.title} ${p.category}")
+                keywords.any { it in tokens }
+            }
+            // Guided GoDog courses before catalogue fragments, then pack order.
+            .sortedWith(compareBy({ if (it.value.id.startsWith("gd-")) 0 else 1 }, { it.index }))
+            .firstOrNull()?.value
+        return (themed ?: pool.firstOrNull { !it.premium } ?: pool.first()).id
     }
 
     /** Owner-chosen minutes, clamped to a sane 5..60; age-based default when unset (<= 0). */
@@ -136,19 +161,74 @@ object Logic {
     // ------------------------------------------------------------------ lessons & streak
 
     /**
-     * Next incomplete lesson of the dog's programme, in curriculum order (programme lessonIds
-     * order; if a pack leaves lessonIds empty, lessons pointing at the programme sorted by day).
-     * Null when the programme is complete. If the dog has no/unknown programme (or it has no
-     * lessons in this pack), the first incomplete lesson in the whole pack is offered instead.
+     * Next incomplete lesson in the dog's queued curriculum (P0 path
+     * integrity): foundations inserted in front of a problem-first target
+     * are served first, then the target, then the remaining reviewed path
+     * in order (see [CurriculumPath.queueForAnchor]). Today therefore
+     * never falls back backwards to the first lesson in the pack, never
+     * restarts a completed foundation unlabelled, and never sends an
+     * adult to the parallel Puppy track. Null when the whole queue (or a
+     * non-path programme) is complete — the caller shows the named
+     * next-course / path-complete hand-off instead of a silent restart.
+     *
+     * A dog with no/unknown programme on a GoDog pack starts at Essential
+     * (the foundation start). Only a pack with no GoDog path at all keeps
+     * the old first-incomplete-lesson fallback for seed/demo content.
      */
     fun nextLesson(content: ContentPack, dog: DogProfile, progress: DogProgress): Lesson? {
         val completed = safeSet(progress.completedLessons)
-        val programme = safeList(content.programmes).firstOrNull { it.id == dog.programmeId }
-        if (programme != null) {
-            val lessons = lessonsFor(content, programme)
-            if (lessons.isNotEmpty()) return lessons.firstOrNull { it.id !in completed }
+        val band = CurriculumPath.bandOf(dog.ageGroup)
+        val anchor = dog.programmeId
+        if (CurriculumPath.isPathCourse(anchor)) {
+            return nextQueuedLesson(content, anchor, band, completed)
         }
-        return safeList(content.lessons).firstOrNull { it.id !in completed }
+        val programme = safeList(content.programmes).firstOrNull { it.id == anchor }
+        if (programme != null) {
+            // Placeholder lessons are never "next": they cannot be practised,
+            // and must not gate the real lessons behind them (P0-6).
+            currentRealLesson(content, programme, completed)?.let { return it }
+            // Anchor programme finished, empty (11 Woofz command shells)
+            // or all-placeholder: Today used to return null here and
+            // claim "All courses done" with the whole GoDog path still
+            // untouched. Fall through to the foundation path instead.
+            // A pack with no GoDog path (seed/demo) keeps the old null.
+            if (safeList(content.programmes).none { it.id == CurriculumPath.ESSENTIAL }) {
+                return null
+            }
+            return nextQueuedLesson(content, CurriculumPath.ESSENTIAL, band, completed)
+        }
+        // No/unknown programme: foundation start on a GoDog pack.
+        if (safeList(content.programmes).any { it.id == CurriculumPath.ESSENTIAL }) {
+            return nextQueuedLesson(content, CurriculumPath.ESSENTIAL, band, completed)
+        }
+        // No GoDog path in this pack (seed/demo): first real incomplete lesson.
+        return safeList(content.lessons).firstOrNull {
+            it.id !in completed && !PlaceholderLessons.isPlaceholder(it)
+        }
+    }
+
+    /** First incomplete real lesson in a programme, or null. */
+    private fun currentRealLesson(
+        content: ContentPack, programme: Programme, completed: Set<String>
+    ): Lesson? = lessonsFor(content, programme).firstOrNull {
+        it.id !in completed && !PlaceholderLessons.isPlaceholder(it)
+    }
+
+    /**
+     * First incomplete real lesson across the whole queued curriculum.
+     * Walking every queued course (not just the first with an incomplete
+     * lesson) means a course whose remainder is placeholder-only can
+     * never stall Today while later courses still have real lessons.
+     */
+    private fun nextQueuedLesson(
+        content: ContentPack, anchor: String, band: AgeBandV2, completed: Set<String>
+    ): Lesson? {
+        for (courseId in CurriculumPath.queueForAnchor(anchor, band)) {
+            val programme = safeList(content.programmes)
+                .firstOrNull { it.id == courseId } ?: continue
+            currentRealLesson(content, programme, completed)?.let { return it }
+        }
+        return null
     }
 
     private fun lessonsFor(content: ContentPack, programme: Programme): List<Lesson> {
@@ -195,10 +275,12 @@ object Logic {
      * Blank feedback keeps the previously stored feedback for that lesson.
      */
     fun awardSession(progress: DogProgress, lesson: Lesson, feedback: String, today: Long): DogProgress {
+        // Placeholder lessons award no points, minutes, streak or completion:
+        // there was no session to complete (P0-6).
+        if (PlaceholderLessons.isPlaceholder(lesson)) return progress
         val base = updatedStreak(progress, today)
         val firstTime = lesson.id !in safeSet(base.completedLessons)
-        val fullPoints = if (lesson.points > 0) lesson.points else 10
-        val earned = if (firstTime) fullPoints else maxOf(2, fullPoints / 5)
+        val earned = PlaceholderLessons.pointsFor(lesson, firstTime)
         val minutes = if (lesson.minutes > 0) lesson.minutes else 5
         val trimmed = feedback.trim()
         val awarded = base.copy(
@@ -237,16 +319,27 @@ object Logic {
         return pts.coerceIn(0, 60)
     }
 
-    /** Deterministic daily insight; seed copy names Milo, swapped for the actual dog. */
-    fun insightForDay(content: ContentPack, epochDay: Long, dogName: String): String {
-        val name = dogName.trim().ifEmpty { "your dog" }
-        val insights = safeList(content.insights).filterNotNull().filter { it.isNotBlank() }
-        if (insights.isEmpty()) {
-            return "Short, successful sessions build $name's focus. End while it is still fun."
-        }
-        val index = Math.floorMod(epochDay, insights.size)
-        return insights[index].replace("Milo", name)
-    }
+    /**
+     * Deterministic daily insight, targeted by breed and age (P1-7): the dog
+     * only receives its own age band's insights plus its own breed's when the
+     * breed is one of the 20 with a breed block; other breeds receive the
+     * generic age-band subset. Seed copy names Milo, swapped for the dog.
+     */
+    fun insightForDay(content: ContentPack, epochDay: Long, dog: DogProfile): String =
+        InsightTargeting.insightForDay(
+            safeList(content.insights).filterNotNull(),
+            epochDay, dog.breed, dog.ageGroup, dog.name
+        )
+
+    /**
+     * Name-only overload kept for callers without a profile: generic subset
+     * only (no breed block, adult age band), never cross-breed text.
+     */
+    fun insightForDay(content: ContentPack, epochDay: Long, dogName: String): String =
+        InsightTargeting.insightForDay(
+            safeList(content.insights).filterNotNull(),
+            epochDay, breed = null, ageGroup = null, dogName = dogName
+        )
 
     /** Stored stamps ∪ everything derivable from progress + content. See stamp ids at top. */
     fun stampsFor(progress: DogProgress, content: ContentPack): Set<String> =
@@ -254,7 +347,15 @@ object Logic {
 
     private fun derivedStamps(progress: DogProgress, content: ContentPack?): Set<String> {
         val out = mutableSetOf<String>()
-        val lessons = safeSet(progress.completedLessons).size
+        val lessons = if (content == null) {
+            safeSet(progress.completedLessons).size
+        } else {
+            // Legacy placeholder completions do not count as lessons done.
+            safeList(content.lessons).count {
+                it.id in safeSet(progress.completedLessons) &&
+                    !PlaceholderLessons.isPlaceholder(it)
+            }
+        }
         if (lessons >= 1) out += "first-lesson"
         for (n in listOf(3, 5, 10, 25)) if (lessons >= n) out += "lessons-$n"
         for (n in listOf(3, 7, 14, 30)) if (progress.streak >= n) out += "streak-$n"
@@ -263,7 +364,8 @@ object Logic {
         if (progress.examBest >= 100) out += "exam-perfect"
         if (content != null) {
             for (programme in safeList(content.programmes)) {
-                val lessonsOfProgramme = lessonsFor(content, programme)
+                val lessonsOfProgramme =
+                    PlaceholderLessons.realLessons(lessonsFor(content, programme))
                 if (lessonsOfProgramme.isNotEmpty() &&
                     lessonsOfProgramme.all { it.id in safeSet(progress.completedLessons) }
                 ) out += "programme-complete:${programme.id}"
@@ -347,6 +449,13 @@ object Logic {
                     solverDays = safeMap(p.solverDays).entries
                         .filter { it.key != null && it.value != null }
                         .associate { it.key to safeSet(it.value).filterNotNull().toSet() },
+                    // Persisted assessment answers (safety branching must survive
+                    // leaving the screen / restarting). -1 = unanswered.
+                    solverAnswers = safeMap(p.solverAnswers).entries
+                        .filter { it.key != null && it.value != null }
+                        .associate { (solverId, answers) ->
+                            solverId to safeList(answers).map { (it ?: -1).coerceIn(-1, 20) }
+                        },
                     examBest = p.examBest.coerceIn(0, 100),
                     stamps = safeSet(p.stamps).filterNotNull().toSet(),
                     clickerCount = p.clickerCount.coerceAtLeast(0)
@@ -406,8 +515,8 @@ object Logic {
     /**
      * Demo dog Milo: 5-month Golden Retriever on Puppy Foundations, 4-day streak,
      * 2 lessons done (next: the third foundations lesson), pulling solver under way,
-     * seed reminders, diary/weight/wellness/walk history. Free tier (premium = false)
-     * so locks and the paywall are visible in demo. Points are the honest sum of the
+     * seed reminders, diary/weight/wellness/walk history. Unlock-all:
+     * everything free in demo too. Points are the honest sum of the
      * seeded activity: lessons 20+25, solver days 2x5, walks via [walkPoints].
      */
     fun demoState(content: ContentPack, today: Long): UserState {

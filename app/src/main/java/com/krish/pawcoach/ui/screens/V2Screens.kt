@@ -46,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -66,21 +65,25 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.krish.pawcoach.ui.art.DogIllustration
+import com.krish.pawcoach.data.MediaWiring
+import com.krish.pawcoach.data.SceneMedia
+import com.krish.pawcoach.ui.art.DogAvatar
 import com.krish.pawcoach.ui.art.PawIcon
 import com.krish.pawcoach.ui.art.PawIconName
 import com.krish.pawcoach.ui.art.PawPrint
-import com.krish.pawcoach.ui.components.ChipPill
+import com.krish.pawcoach.ui.components.ArticlePackImage
+import com.krish.pawcoach.ui.components.BreedPackImage
+import com.krish.pawcoach.ui.components.CommandPackImage
 import com.krish.pawcoach.ui.components.EmptyState
-import com.krish.pawcoach.ui.components.LockBadge
-import com.krish.pawcoach.ui.components.PawCard
-import com.krish.pawcoach.ui.components.PawProgressBar
+import com.krish.pawcoach.ui.components.LessonCoverPackImage
 import com.krish.pawcoach.ui.components.PrimaryButton
+import com.krish.pawcoach.ui.components.ProgrammeCoverPackImage
 import com.krish.pawcoach.ui.components.ProgressRing
 import com.krish.pawcoach.ui.components.ScreenHeader
 import com.krish.pawcoach.ui.components.SecondaryButton
+import com.krish.pawcoach.ui.components.ScenePackImage
+import com.krish.pawcoach.ui.components.SolverPackImage
 import com.krish.pawcoach.ui.components.SectionTitle
-import com.krish.pawcoach.ui.theme.PawColors
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -90,12 +93,14 @@ import kotlin.random.Random
  *
  * Self-contained composables: parameters + callbacks only, no ViewModel.
  * The coordinator wires navigation and real data. Every screen works with
- * its default arguments, which are clearly-labelled PLACEHOLDER content so
+ * its default arguments, which are clearly-labelled placeholder content so
  * the UI can be reviewed before Krish's Woofz/GoDog exports land. Passing
  * an empty list shows the designed empty state instead.
  *
- * Design rules held throughout: deep teal heroes, amber for actions only,
- * cream background, one hero per screen, 48dp minimum targets, no emoji.
+ * Design rules held throughout (Lane C): field notebook, flat fills from
+ * the theme only (Biscuit & Berry via Lane A), one hero per screen,
+ * weights 400/500, sentence case, 48dp minimum targets, no emoji.
+ * Search is grouped by type with counts and compact rows.
  */
 
 // ---------------------------------------------------------------------------
@@ -113,16 +118,24 @@ data class PackUi(
     val progress: Float = 0f,
     val version: String = "",
     val premium: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val readyOnCdn: Boolean = true,
+    val stage: String = ""
 )
 
 data class SearchItemUi(
     val id: String,
-    val kind: String, // Programme | Lesson | Command | Article | Breed
+    val kind: String, // Programme | Lesson | Command | Article | Breed | Solver
     val title: String,
     val subtitle: String,
     val meta: String = "",
-    val premium: Boolean = false
+    val premium: Boolean = false,
+    /** PawCoach-added honesty label (e.g. "Not ready yet"); "" if none. */
+    val note: String = "",
+    /** Owning programme for lesson rows (cover pack lookup). */
+    val programmeId: String = "",
+    /** First lesson id for programme rows (cover reuse). */
+    val coverLessonId: String = ""
 )
 
 data class CollectionUi(
@@ -137,7 +150,9 @@ data class FavouriteUi(
     val id: String,
     val kind: String,
     val title: String,
-    val subtitle: String
+    val subtitle: String,
+    val programmeId: String = "",
+    val coverLessonId: String = ""
 )
 
 data class DiaryEntryUi(
@@ -154,7 +169,9 @@ data class BreedQuizUi(
     val name: String,
     val clue: String,
     val temperament: String,
-    val size: String
+    val size: String,
+    /** Breed id for the photo question; blank for placeholder breeds. */
+    val id: String = ""
 )
 
 data class MomentUi(
@@ -180,35 +197,35 @@ data class TrendPointUi(val label: String, val value: Float)
 // ---------------------------------------------------------------------------
 
 fun v2PlaceholderPacks(): List<PackUi> = listOf(
-    PackUi("core.en", "Core catalogue", "All programmes, commands and articles in English", 58, PackState.Bundled, version = "2.0"),
-    PackUi("video.puppy-foundations", "Puppy Foundations video", "12 lesson videos, 720p with chapters", 142, PackState.Installed, version = "1.3"),
-    PackUi("video.recall-mastery", "Recall Mastery video", "9 lesson videos, 720p with chapters", 118, PackState.UpdateAvailable, version = "1.1"),
-    PackUi("video.loose-lead", "Loose-Lead Walking video", "8 lesson videos, 720p with chapters", 96, PackState.NotDownloaded, premium = true),
-    PackUi("breeds.media", "Breed guide photos", "Photos for 786 breed guides", 210, PackState.NotDownloaded),
-    PackUi("lang.ru", "Russian language pack", "Full interface, content and subtitles", 34, PackState.Error, error = "Download interrupted — check connection and retry."),
-    PackUi("audio.trainer-tips", "Trainer-tips audio", "24 short audio lessons for walks", 47, PackState.NotDownloaded, premium = true)
+    PackUi("core.en", "Core catalogue", "English", 58, PackState.Bundled, version = "2.0"),
+    PackUi("video.puppy-foundations", "Puppy Foundations video", "12 videos", 142, PackState.Installed, version = "1.3"),
+    PackUi("video.recall-mastery", "Recall Mastery video", "9 videos", 118, PackState.UpdateAvailable, version = "1.1"),
+    PackUi("video.loose-lead", "Loose-Lead Walking video", "8 videos", 96, PackState.NotDownloaded),
+    PackUi("breeds.media", "Breed guide photos", "815 breeds", 210, PackState.NotDownloaded),
+    PackUi("lang.ru", "Russian language pack", "Russian", 34, PackState.Error, error = "Interrupted. Retry."),
+    PackUi("audio.trainer-tips", "Trainer-tips audio", "24 lessons", 47, PackState.NotDownloaded)
 )
 
 fun v2PlaceholderSearchItems(): List<SearchItemUi> = listOf(
-    SearchItemUi("prog-puppy", "Programme", "Puppy Foundations", "First 30 days at home", "12 lessons", false),
-    SearchItemUi("prog-recall", "Programme", "Recall Mastery", "Come back, every time", "9 lessons", true),
-    SearchItemUi("les-name", "Lesson", "Name recognition", "Puppy Foundations, Day 1", "4 min", false),
-    SearchItemUi("les-settle", "Lesson", "Settle on a mat", "Calm at home and in cafes", "6 min", true),
-    SearchItemUi("cmd-sit", "Command", "Sit", "Foundation command", "3 min", false),
-    SearchItemUi("cmd-leave", "Command", "Leave it", "Impulse control essential", "5 min", false),
-    SearchItemUi("art-barking", "Article", "Why dogs bark at the door", "Reading the trigger, then training it", "4 min read", false),
-    SearchItemUi("art-puppy-sleep", "Article", "How much sleep puppies need", "The overtired-puppy trap", "3 min read", false),
-    SearchItemUi("breed-lab", "Breed", "Labrador Retriever", "Friendly, eager, food-driven", "Large", false),
-    SearchItemUi("breed-border", "Breed", "Border Collie", "Brilliant, intense, needs a job", "Medium", false)
+    SearchItemUi("prog-puppy", "Programme", "Puppy Foundations", "30 days", "12 lessons", false),
+    SearchItemUi("prog-recall", "Programme", "Recall Mastery", "Recall", "9 lessons", true),
+    SearchItemUi("les-name", "Lesson", "Name recognition", "Day 1", "4 min", false),
+    SearchItemUi("les-settle", "Lesson", "Settle on a mat", "Settle", "6 min", true),
+    SearchItemUi("cmd-sit", "Command", "Sit", "Core", "3 min", false),
+    SearchItemUi("cmd-leave", "Command", "Leave it", "Impulse control", "5 min", false),
+    SearchItemUi("art-barking", "Article", "Why dogs bark at the door", "Trigger, then training", "4 min read", false),
+    SearchItemUi("art-puppy-sleep", "Article", "How much sleep puppies need", "Sleep", "3 min read", false),
+    SearchItemUi("breed-lab", "Breed", "Labrador Retriever", "Friendly, eager", "Large", false),
+    SearchItemUi("breed-border", "Breed", "Border Collie", "Brilliant, intense", "Medium", false)
 )
 
 fun v2PlaceholderCollections(): List<CollectionUi> = listOf(
-    CollectionUi("col-first-week", "First week home", "Everything a new puppy needs", 14, 0),
-    CollectionUi("col-calm", "Calm dog toolkit", "Settle, mat work and relaxation", 11, 1),
-    CollectionUi("col-walks", "Better walks", "Loose lead, recall and focus", 16, 2),
-    CollectionUi("col-tricks", "Trick school", "Crowd-pleasers, step by step", 22, 3),
-    CollectionUi("col-rainy", "Rainy-day brain games", "Indoor enrichment that tires them out", 9, 4),
-    CollectionUi("col-senior", "Senior dog care", "Gentle training for grey muzzles", 8, 5)
+    CollectionUi("col-first-week", "First week home", "Puppy", 14, 0),
+    CollectionUi("col-calm", "Calm dog toolkit", "Settle", 11, 1),
+    CollectionUi("col-walks", "Better walks", "Lead, recall", 16, 2),
+    CollectionUi("col-tricks", "Trick school", "Tricks", 22, 3),
+    CollectionUi("col-rainy", "Rainy-day brain games", "Indoors", 9, 4),
+    CollectionUi("col-senior", "Senior dog care", "Senior", 8, 5)
 )
 
 fun v2PlaceholderFavourites(): List<FavouriteUi> = listOf(
@@ -218,35 +235,35 @@ fun v2PlaceholderFavourites(): List<FavouriteUi> = listOf(
 )
 
 fun v2PlaceholderDiary(): List<DiaryEntryUi> = listOf(
-    DiaryEntryUi("d1", "Today, 07:40", "Barking", "Barked at the postman through the window, settled after two minutes.", 4),
-    DiaryEntryUi("d2", "Yesterday, 18:15", "Pulling", "Pulled hard toward another dog at the park gate.", 3),
-    DiaryEntryUi("d3", "Yesterday, 09:02", "Calm win", "Chose the mat while we ate breakfast. First time.", 1)
+    DiaryEntryUi("d1", "Today, 07:40", "Barking", "Postman. Settled, 2 min.", 4),
+    DiaryEntryUi("d2", "Yesterday, 18:15", "Pulling", "Pulled to dog, park gate.", 3),
+    DiaryEntryUi("d3", "Yesterday, 09:02", "Calm win", "Mat at breakfast. First.", 1)
 )
 
 fun v2PlaceholderBreeds(): List<BreedQuizUi> = listOf(
-    BreedQuizUi("Labrador Retriever", "Originally bred to retrieve fishing nets in icy water; famously food-driven.", "Friendly, outgoing, eager", "Large"),
-    BreedQuizUi("Border Collie", "Bred to herd sheep with an intense stare; needs a job or invents one.", "Brilliant, intense, workaholic", "Medium"),
-    BreedQuizUi("French Bulldog", "Bat ears, compact body, bred as a companion in 19th-century Paris.", "Playful, stubborn, cuddly", "Small"),
-    BreedQuizUi("German Shepherd", "Herding breed turned police and service-dog standard.", "Loyal, confident, watchful", "Large"),
-    BreedQuizUi("Beagle", "A scent hound with a musical bay, bred to hunt in packs.", "Merry, curious, nose-led", "Medium"),
-    BreedQuizUi("Shiba Inu", "Ancient Japanese spitz, cat-like independence, famous side-eye.", "Bold, independent, clean", "Medium"),
-    BreedQuizUi("Golden Retriever", "Scottish gundog, gentle mouth, everyone's best friend.", "Kind, patient, eager to please", "Large"),
-    BreedQuizUi("Dachshund", "Long body, short legs, bred to hunt badgers underground.", "Brave, stubborn, comic", "Small")
+    BreedQuizUi("Labrador Retriever", "Retriever. Food-driven.", "Friendly, outgoing, eager", "Large"),
+    BreedQuizUi("Border Collie", "Herding. Intense stare.", "Brilliant, intense, workaholic", "Medium"),
+    BreedQuizUi("French Bulldog", "Bat ears. Compact.", "Playful, stubborn, cuddly", "Small"),
+    BreedQuizUi("German Shepherd", "Herding, police work.", "Loyal, confident, watchful", "Large"),
+    BreedQuizUi("Beagle", "Scent hound. Baying.", "Merry, curious, nose-led", "Medium"),
+    BreedQuizUi("Shiba Inu", "Japanese spitz. Independent.", "Bold, independent, clean", "Medium"),
+    BreedQuizUi("Golden Retriever", "Gundog. Gentle mouth.", "Kind, patient, eager to please", "Large"),
+    BreedQuizUi("Dachshund", "Long body, short legs.", "Brave, stubborn, comic", "Small")
 )
 
 fun v2PlaceholderMoments(): List<MomentUi> = listOf(
-    MomentUi("m1", "Today", "First mat settle", "Stayed on the mat through breakfast.", hasPhoto = true),
-    MomentUi("m2", "Yesterday", "Park gate focus", "Looked at me instead of lunging. Huge.", hasPhoto = true),
-    MomentUi("m3", "Mon", "New harness day", "No drama putting it on this time."),
-    MomentUi("m4", "Sun", "Beach recall", "Came back from the seagulls. Twice.", hasPhoto = true)
+    MomentUi("m1", "Today", "First mat settle", "Mat, breakfast.", hasPhoto = true),
+    MomentUi("m2", "Yesterday", "Park gate focus", "Looked, no lunge.", hasPhoto = true),
+    MomentUi("m3", "Mon", "New harness day", "Harness, calm."),
+    MomentUi("m4", "Sun", "Beach recall", "Recall, seagulls. Twice.", hasPhoto = true)
 )
 
 fun v2PlaceholderTracks(): List<AudioTrackUi> = listOf(
-    AudioTrackUi("t1", "The 3-second rule", "Reward timing that actually teaches", 214),
-    AudioTrackUi("t2", "Reading body language", "Stress signals owners miss", 326),
-    AudioTrackUi("t3", "Loose-lead reset", "What to do when pulling starts", 268, premium = true),
-    AudioTrackUi("t4", "Puppy biting, explained", "Why it happens and the calm fix", 301, premium = true),
-    AudioTrackUi("t5", "Building a recall that holds", "From kitchen to open field", 389, premium = true)
+    AudioTrackUi("t1", "The 3-second rule", "Timing", 214),
+    AudioTrackUi("t2", "Reading body language", "Stress signals", 326),
+    AudioTrackUi("t3", "Loose-lead reset", "Pulling", 268),
+    AudioTrackUi("t4", "Puppy biting, explained", "Calm fix", 301),
+    AudioTrackUi("t5", "Building a recall that holds", "Recall", 389)
 )
 
 fun v2PlaceholderWellness(): List<TrendPointUi> = listOf(
@@ -269,66 +286,86 @@ fun v2PlaceholderWeights(): List<TrendPointUi> = listOf(
 private fun PlaceholderTag() {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(PawColors.AmberSoft)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
             .semantics { contentDescription = "Placeholder content" }
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Text(
-            text = "PLACEHOLDER",
+            text = "Placeholder",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = PawColors.AmberDeep
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer
         )
     }
 }
 
 @Composable
 private fun V2Pill(text: String, container: Color, content: Color) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(container)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = content,
-            maxLines = 1
-        )
-    }
+    // Meta text, not a pill. [container] is unused since the notebook pass.
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = content,
+        maxLines = 1
+    )
 }
 
 @Composable
-private fun IconBadge(icon: PawIconName, tintIndex: Int, size: Int = 52) {
+private fun IconBadge(icon: PawIconName, tintIndex: Int, size: Int = 44) {
     Box(
         modifier = Modifier
             .size(size.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(PawColors.tintFor(tintIndex)),
+            .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
         PawIcon(
             name = icon,
             modifier = Modifier.size((size * 0.5f).dp),
-            tint = PawColors.accentFor(tintIndex)
+            tint = MaterialTheme.colorScheme.primary
         )
     }
 }
 
-/** The one teal hero per screen. Amber appears inside only on actions. */
+/** The one flat hero per screen, on the theme primary. */
+/**
+ * Notebook block replacing PawCard in this file: content on the paper,
+ * one hairline under it. No surface, shadow, border or radius chrome.
+ */
 @Composable
-private fun TealHero(
+private fun NotebookBlock(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
+            .padding(vertical = 8.dp)
+    ) {
+        content()
+        Spacer(Modifier.height(16.dp))
+        NotebookRule()
+    }
+}
+
+@Composable
+private fun NotebookHero(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(PawColors.heroGradient)
-            .padding(22.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.primary)
+            .padding(20.dp)
     ) {
         Column(content = content)
     }
@@ -337,10 +374,10 @@ private fun TealHero(
 @Composable
 private fun HeroEyebrow(text: String) {
     Text(
-        text = text.uppercase(),
+        text = text,
         style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.ExtraBold,
-        color = PawColors.AmberBright
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.secondaryContainer
     )
 }
 
@@ -383,106 +420,75 @@ private fun fmtMb(mb: Int): String =
 fun PackManagerScreen(
     packs: List<PackUi> = v2PlaceholderPacks(),
     onDownload: (PackUi) -> Unit = {},
+    onCancel: (PackUi) -> Unit = {},
     onDelete: (PackUi) -> Unit = {},
     onImport: () -> Unit = {},
     storageUsedMb: Int = 200,
     onBack: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    // Local overrides so download/delete feel real before the engine lands.
-    // TODO(Lane A/B): replace simulation with real pack-engine progress.
-    val overrides = remember { mutableStateMapOf<String, PackUi>() }
-    var filter by remember { mutableStateOf("All") }
+    val hasReadyPacks = remember(packs) { packs.any { it.readyOnCdn && it.state != PackState.Bundled } }
+    var filter by remember { mutableStateOf(if (hasReadyPacks) "Ready" else "All") }
     var pendingDelete by remember { mutableStateOf<PackUi?>(null) }
-    var importNote by remember { mutableStateOf<String?>(null) }
 
-    fun effective(pack: PackUi): PackUi = overrides[pack.id] ?: pack
-    val all = packs.map(::effective)
-    val downloading = all.filter { it.state == PackState.Downloading }
-
-    LaunchedEffect(downloading.map { it.id }) {
-        while (true) {
-            val active = overrides.values.filter { it.state == PackState.Downloading }
-            if (active.isEmpty()) break
-            delay(140)
-            active.forEach { pack ->
-                val next = (pack.progress + 0.045f).coerceAtMost(1f)
-                overrides[pack.id] = if (next >= 1f) {
-                    pack.copy(state = PackState.Installed, progress = 1f)
-                } else {
-                    pack.copy(progress = next)
-                }
-            }
-        }
-    }
-
-    val installedCount = all.count {
+    val installedCount = packs.count {
         it.state == PackState.Installed || it.state == PackState.Bundled ||
             it.state == PackState.UpdateAvailable
     }
-    val filters = listOf("All", "Installed", "Available", "Updates")
-    val visible = all.filter { pack ->
+    val readyCount = packs.count { it.readyOnCdn || it.state == PackState.Bundled }
+    val filters = listOf("Ready", "Installed", "Available", "All")
+    val visible = packs.filter { pack ->
         when (filter) {
+            "Ready" -> pack.readyOnCdn || pack.state == PackState.Bundled || pack.state == PackState.Installed
             "Installed" -> pack.state == PackState.Installed ||
                 pack.state == PackState.Bundled || pack.state == PackState.Downloading
-            "Available" -> pack.state == PackState.NotDownloaded || pack.state == PackState.Error
-            "Updates" -> pack.state == PackState.UpdateAvailable
+            "Available" -> pack.readyOnCdn && (pack.state == PackState.NotDownloaded || pack.state == PackState.Error)
             else -> true
         }
     }
 
     V2Screen(
-        title = "Content packs",
-        subtitle = "Download once. Works offline forever after.",
+        title = "Packs",
         onBack = onBack
     ) {
         item(key = "storage-hero") {
-            TealHero {
-                HeroEyebrow("On this device")
+            NotebookHero {
+                HeroEyebrow("Device")
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = fmtMb(storageUsedMb),
                     style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Medium,
                     color = Color.White
                 )
                 Text(
-                    text = "$installedCount of ${all.size} packs installed. No account, no expiry, no licence check.",
+                    text = "$installedCount of $readyCount packs installed · verified · offline",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
                 Spacer(Modifier.height(14.dp))
-                PawProgressBar(
-                    progress = if (all.isEmpty()) 0f
-                    else installedCount.toFloat() / all.size.toFloat()
+                LeadLine(
+                    progress = if (readyCount == 0) 0f
+                    else (installedCount.toFloat() / readyCount.toFloat()).coerceIn(0f, 1f),
+                    fill = MaterialTheme.colorScheme.secondaryContainer
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton(
-                        text = "Import a pack file",
+                        text = "Import",
                         icon = PawIconName.Upload,
                         modifier = Modifier.weight(1f)
                     ) {
                         onImport()
-                        importNote =
-                            "File picker opens here once pack import is wired. PLACEHOLDER"
                     }
-                }
-                importNote?.let { note ->
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
                 }
             }
         }
 
         item(key = "filters") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(filters, key = { it }) { item ->
-                    ChipPill(text = item, selected = filter == item) {
+                    FilterTab(text = item, selected = filter == item) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         filter = item
                     }
@@ -490,12 +496,12 @@ fun PackManagerScreen(
             }
         }
 
-        if (all.isEmpty()) {
+        if (packs.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    title = "No packs yet",
-                    body = "Your catalogue will appear here. Import a pack file or check for downloads.",
-                    actionText = "Import a pack file",
+                    title = "No packs",
+                    body = "Import a pack.",
+                    actionText = "Import",
                     onAction = onImport
                 )
             }
@@ -503,9 +509,9 @@ fun PackManagerScreen(
             item(key = "filter-empty") {
                 EmptyState(
                     title = "Nothing in $filter",
-                    body = "Try another filter — your packs are still here.",
-                    actionText = "Show all packs",
-                    onAction = { filter = "All" }
+                    body = "Try another.",
+                    actionText = "Ready",
+                    onAction = { filter = "Ready" }
                 )
             }
         }
@@ -515,25 +521,22 @@ fun PackManagerScreen(
                 pack = pack,
                 onDownload = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    overrides[pack.id] = pack.copy(
-                        state = PackState.Downloading, progress = 0f, error = null
-                    )
                     onDownload(pack)
+                },
+                onCancel = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCancel(pack)
                 },
                 onDelete = { pendingDelete = pack }
             )
         }
 
         item(key = "footnote") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PlaceholderTag()
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Pack list and sizes are placeholders until the signed manifest lands.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "Verified. Offline.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 
@@ -543,15 +546,11 @@ fun PackManagerScreen(
             title = { Text("Delete ${pack.title}?") },
             text = {
                 Text(
-                    "Frees ${fmtMb(pack.sizeMb)}. Your progress stays on this device, " +
-                        "and you can download the pack again any time."
+                    "Frees ${fmtMb(pack.sizeMb)}. Progress stays."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    overrides[pack.id] = pack.copy(
-                        state = PackState.NotDownloaded, progress = 0f
-                    )
                     onDelete(pack)
                     pendingDelete = null
                 }) { Text("Delete") }
@@ -564,30 +563,36 @@ fun PackManagerScreen(
 }
 
 @Composable
-private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) {
-    PawCard(modifier = Modifier.fillMaxWidth()) {
+private fun PackRow(
+    pack: PackUi,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit
+) {
+    // One compact row: title, subtitle, size + download state, one action.
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(
-                icon = when (pack.state) {
+            PawIcon(
+                name = when (pack.state) {
                     PackState.Installed, PackState.Bundled -> PawIconName.Check
                     PackState.Error -> PawIconName.Close
                     else -> PawIconName.Download
                 },
-                tintIndex = pack.id.hashCode()
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = pack.title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(8.dp))
-                    LockBadge(pack.premium)
                 }
                 Text(
                     text = pack.subtitle,
@@ -596,51 +601,43 @@ private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) 
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    V2Pill(
-                        text = when (pack.state) {
-                            PackState.Bundled -> "Bundled"
-                            PackState.Installed -> "Installed"
-                            PackState.Downloading -> "Downloading ${(pack.progress * 100).roundToInt()}%"
-                            PackState.UpdateAvailable -> "Update ready"
-                            PackState.Error -> "Needs retry"
-                            PackState.NotDownloaded -> "Not downloaded"
-                        },
-                        container = when (pack.state) {
-                            PackState.Installed, PackState.Bundled -> PawColors.SageSoft
-                            PackState.Error -> PawColors.CoralSoft
-                            PackState.UpdateAvailable, PackState.Downloading -> PawColors.AmberSoft
-                            PackState.NotDownloaded -> MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        content = when (pack.state) {
-                            PackState.Installed, PackState.Bundled -> PawColors.Success
-                            PackState.Error -> PawColors.Error
-                            PackState.UpdateAvailable, PackState.Downloading -> PawColors.AmberDeep
-                            PackState.NotDownloaded -> MaterialTheme.colorScheme.onSurfaceVariant
+                MetaLine(
+                    buildString {
+                        append(
+                            when {
+                                pack.state == PackState.Bundled -> "Bundled"
+                                pack.state == PackState.Installed -> "Installed"
+                                pack.state == PackState.Downloading && pack.stage == "verifying" -> "Verifying…"
+                                pack.state == PackState.Downloading && pack.stage == "installing" -> "Installing…"
+                                pack.state == PackState.Downloading -> "Downloading ${(pack.progress * 100).roundToInt()}%"
+                                pack.state == PackState.UpdateAvailable -> "Update"
+                                pack.state == PackState.Error -> "Retry"
+                                !pack.readyOnCdn -> "Soon"
+                                else -> "Ready"
+                            }
+                        )
+                        append(" · ")
+                        if (pack.sizeMb > 0) append(fmtMb(pack.sizeMb))
+                        else if (pack.readyOnCdn) append("<1 MB")
+                        else append("Size TBD")
+                        if (pack.version.isNotBlank() && !pack.version.contains("placeholder")) {
+                            append(" · v${pack.version}")
                         }
-                    )
-                    Text(
-                        text = buildString {
-                            append(fmtMb(pack.sizeMb))
-                            if (pack.version.isNotBlank()) append("  •  v${pack.version}")
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                    }
+                )
             }
         }
 
         if (pack.state == PackState.Downloading) {
-            Spacer(Modifier.height(14.dp))
-            PawProgressBar(progress = pack.progress)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(12.dp))
+            LeadLine(progress = pack.progress)
+            Spacer(Modifier.height(8.dp))
             Text(
-                text = "${fmtMb((pack.sizeMb * pack.progress).roundToInt())} of ${fmtMb(pack.sizeMb)} — safe to leave this screen.",
+                text = when (pack.stage) {
+                    "verifying" -> "Verifying…"
+                    "installing" -> "Unpacking…"
+                    else -> "${fmtMb((pack.sizeMb * pack.progress).roundToInt())} of ${if (pack.sizeMb > 0) fmtMb(pack.sizeMb) else "<1 MB"}"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -651,18 +648,27 @@ private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) 
             Text(
                 text = pack.error,
                 style = MaterialTheme.typography.bodyMedium,
-                color = PawColors.Error
+                color = MaterialTheme.colorScheme.error
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         when (pack.state) {
-            PackState.NotDownloaded, PackState.Error -> PrimaryButton(
-                text = if (pack.state == PackState.Error) "Retry download" else "Download ${fmtMb(pack.sizeMb)}",
-                icon = PawIconName.Download,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onDownload
-            )
+            PackState.NotDownloaded, PackState.Error -> if (pack.readyOnCdn) {
+                val sizeLabel = if (pack.sizeMb > 0) fmtMb(pack.sizeMb) else "<1 MB"
+                PrimaryButton(
+                    text = if (pack.state == PackState.Error) "Retry" else "Download ($sizeLabel)",
+                    icon = PawIconName.Download,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onDownload
+                )
+            } else {
+                Text(
+                    text = "Not uploaded yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             PackState.UpdateAvailable -> Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -675,56 +681,78 @@ private fun PackRow(pack: PackUi, onDownload: () -> Unit, onDelete: () -> Unit) 
                 SecondaryButton(text = "Delete", modifier = Modifier.weight(1f), onClick = onDelete)
             }
             PackState.Installed -> SecondaryButton(
-                text = "Delete to free ${fmtMb(pack.sizeMb)}",
+                text = "Free ${fmtMb(pack.sizeMb)}",
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onDelete
             )
             PackState.Bundled -> Text(
-                text = "Included with the app — always available offline.",
+                text = "Included. Offline.",
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
             )
-            PackState.Downloading -> Text(
-                text = "Downloading in the background…",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+            PackState.Downloading -> SecondaryButton(
+                text = "Cancel",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onCancel
             )
         }
+        Spacer(Modifier.height(16.dp))
+        NotebookRule()
     }
 }
 
 // ---------------------------------------------------------------------------
-// 2. Catalogue search — the whole library, one field
+// 2. Catalogue search — grouped by type, counts, compact rows
 // ---------------------------------------------------------------------------
 
 @Composable
 fun CatalogueSearchScreen(
     onOpenResult: (kind: String, id: String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
-    sampleResults: List<SearchItemUi> = v2PlaceholderSearchItems()
+    sampleResults: List<SearchItemUi> = v2PlaceholderSearchItems(),
+    /**
+     * Full-catalogue search supplied by wiring: (query, kind filter) ->
+     * ranked rows, no row cap. Null keeps the preview/sample behaviour.
+     */
+    resultsFor: ((query: String, kind: String?) -> List<SearchItemUi>)? = null
 ) {
     val haptics = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
-    val filters = listOf("All", "Programmes", "Lessons", "Commands", "Articles", "Breeds")
+    val filters = listOf(
+        "All", "Programmes", "Lessons", "Commands", "Articles", "Breeds", "Solvers"
+    )
     val kindFor = mapOf(
         "Programmes" to "Programme", "Lessons" to "Lesson", "Commands" to "Command",
-        "Articles" to "Article", "Breeds" to "Breed"
+        "Articles" to "Article", "Breeds" to "Breed", "Solvers" to "Solver"
     )
     val q = query.trim().lowercase()
-    val results = sampleResults.filter { item ->
-        (filter == "All" || item.kind == kindFor[filter]) &&
-            (q.isEmpty() || "${item.title} ${item.subtitle} ${item.kind}".lowercase().contains(q))
+    val results = remember(query, filter, sampleResults) {
+        if (resultsFor != null) {
+            resultsFor(query.trim(), kindFor[filter])
+        } else {
+            sampleResults.filter { item ->
+                (filter == "All" || item.kind == kindFor[filter]) &&
+                    (q.isEmpty() ||
+                        "${item.title} ${item.subtitle} ${item.kind}".lowercase().contains(q))
+            }
+        }
     }
+    // Grouped by type in catalogue order, source order kept inside a group.
+    val kindOrder = listOf("Programme", "Lesson", "Command", "Article", "Breed", "Solver")
+    val kindLabel = mapOf(
+        "Programme" to "Programmes", "Lesson" to "Lessons",
+        "Command" to "Commands", "Article" to "Articles",
+        "Breed" to "Breeds", "Solver" to "Solvers"
+    )
+    val grouped = kindOrder.mapNotNull { kind ->
+        val rows = results.filter { it.kind == kind }
+        if (rows.isEmpty()) null else kind to rows
+    } + results.filter { it.kind !in kindOrder }
+        .groupBy { it.kind }.entries.map { it.key to it.value }
     val suggestions = listOf("recall", "barking", "puppy", "settle", "leave it")
 
-    V2Screen(
-        title = "Search",
-        subtitle = "Programmes, lessons, commands, articles and breeds.",
-        onBack = onBack
-    ) {
+    V2Screen(title = "Search", onBack = onBack) {
         item(key = "field") {
             OutlinedTextField(
                 value = query,
@@ -732,26 +760,26 @@ fun CatalogueSearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics { contentDescription = "Search the catalogue" },
-                placeholder = { Text("Try recall, barking, border collie…") },
-                leadingIcon = { PawIcon(PawIconName.Search, modifier = Modifier.size(22.dp)) },
+                placeholder = { Text("Recall, barking, collie…") },
+                leadingIcon = { PawIcon(PawIconName.Search, modifier = Modifier.size(20.dp)) },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
                         IconButton(
                             onClick = { query = "" },
                             modifier = Modifier.semantics { contentDescription = "Clear search" }
-                        ) { PawIcon(PawIconName.Close, modifier = Modifier.size(22.dp)) }
+                        ) { PawIcon(PawIconName.Close, modifier = Modifier.size(20.dp)) }
                     }
                 } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(10.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
             )
         }
 
         item(key = "filters") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(filters, key = { it }) { item ->
-                    ChipPill(text = item, selected = filter == item) {
+                    FilterTab(text = item, selected = filter == item) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         filter = item
                     }
@@ -762,30 +790,14 @@ fun CatalogueSearchScreen(
         if (q.isEmpty() && filter == "All") {
             item(key = "suggestions") {
                 Column {
-                    SectionTitle(title = "Popular right now")
-                    Spacer(Modifier.height(10.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetaLine("Try")
+                    Spacer(Modifier.height(4.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         items(suggestions, key = { it }) { term ->
-                            ChipPill(text = term, selected = false) { query = term }
+                            FilterTab(text = term, selected = false) { query = term }
                         }
                     }
                 }
-            }
-        }
-
-        item(key = "count") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = when {
-                        results.isEmpty() -> "No results"
-                        results.size == 1 -> "1 result"
-                        else -> "${results.size} results"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                PlaceholderTag()
             }
         }
 
@@ -793,69 +805,178 @@ fun CatalogueSearchScreen(
             item(key = "empty") {
                 EmptyState(
                     title = "Nothing matches \"$query\"",
-                    body = "Try a shorter word, or browse a category above. " +
-                        "The full catalogue search arrives with the content packs.",
+                    body = "Shorter word.",
                     actionText = "Clear search",
                     onAction = { query = ""; filter = "All" }
                 )
             }
         }
 
-        items(results, key = { "${it.kind}-${it.id}" }) { item ->
-            PawCard(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onOpenResult(item.kind, item.id)
-                }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(
-                        icon = when (item.kind) {
-                            "Programme" -> PawIconName.Train
-                            "Lesson" -> PawIconName.Play
-                            "Command" -> PawIconName.Sound
-                            "Article" -> PawIconName.Book
-                            "Breed" -> PawIconName.Dog
-                            else -> PawIconName.Search
-                        },
-                        tintIndex = item.kind.hashCode()
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            V2Pill(
-                                text = item.kind,
-                                container = MaterialTheme.colorScheme.primaryContainer,
-                                content = MaterialTheme.colorScheme.onPrimaryContainer
+        val showGroups = q.isNotEmpty() || filter != "All"
+        if (showGroups) grouped.forEach { (kind, rows) ->
+            item(key = "group-$kind") {
+                NotebookHead(
+                    title = kindLabel[kind] ?: kind,
+                    meta = "${rows.size}"
+                )
+            }
+            items(rows, key = { "${it.kind}-${it.id}" }) { item ->
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable(role = Role.Button) {
+                                haptics.performHapticFeedback(
+                                    HapticFeedbackType.TextHandleMove
+                                )
+                                onOpenResult(item.kind, item.id)
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SearchThumb(item)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(Modifier.width(8.dp))
-                            LockBadge(item.premium)
+                            val meta = listOf(item.subtitle, item.meta, item.note)
+                                .filter { it.isNotBlank() }.joinToString(" · ")
+                            if (meta.isNotBlank()) {
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = listOf(item.subtitle, item.meta)
-                                .filter { it.isNotBlank() }.joinToString("  •  "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                        Spacer(Modifier.width(8.dp))
+                        PawIcon(
+                            PawIconName.ChevronRight,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    PawIcon(
-                        PawIconName.ChevronRight,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    NotebookRule()
                 }
             }
+        }
+    }
+}
+
+/**
+ * Search row thumbnail: real CDN cover/thumb where a pack carries one
+ * (40 GoDog lesson covers, Woofz programme covers for Woofz lessons,
+ * programmes, 20 health articles, 48 commands, 815 breed photos),
+ * a quiet kind icon otherwise. No boost — a list of results must not
+ * thrash the queue; image packs are already fronted.
+ */
+@Composable
+private fun SearchThumb(item: SearchItemUi) = MediaThumb(
+    kind = item.kind, id = item.id, title = item.title,
+    programmeId = item.programmeId, coverLessonId = item.coverLessonId
+)
+
+/** True when [MediaThumb] would show a real/future pack image. */
+private fun hasMediaThumb(
+    kind: String, id: String, programmeId: String, coverLessonId: String
+): Boolean = MediaWiring.searchMedia(
+    kind = kind, id = id,
+    programmeId = programmeId.takeIf { it.isNotBlank() },
+    coverLessonId = coverLessonId.takeIf { it.isNotBlank() }
+) != null
+
+@Composable
+private fun MediaThumb(
+    kind: String,
+    id: String,
+    title: String,
+    programmeId: String = "",
+    coverLessonId: String = ""
+) {
+    val item = SearchItemUi(id, kind, title, "", programmeId = programmeId,
+        coverLessonId = coverLessonId)
+    val media = MediaWiring.searchMedia(
+        kind = kind,
+        id = id,
+        programmeId = programmeId.takeIf { it.isNotBlank() },
+        coverLessonId = coverLessonId.takeIf { it.isNotBlank() }
+    )
+    val slot = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
+    when (media?.kind) {
+        MediaWiring.SearchMediaKind.SCENE_COVER,
+        MediaWiring.SearchMediaKind.LESSON_COVER -> LessonCoverPackImage(
+            lessonId = media.mediaId,
+            programmeId = media.programmeId,
+            contentDescription = null,
+            title = item.title,
+            boostOnMissing = false,
+            modifier = slot
+        )
+        MediaWiring.SearchMediaKind.PROGRAMME_COVER ->
+            ProgrammeCoverPackImage(
+                programmeId = media.mediaId,
+                lessonIds = listOfNotNull(item.coverLessonId.takeIf { it.isNotBlank() }),
+                contentDescription = null,
+                title = item.title,
+                boostOnMissing = false,
+                modifier = slot
+            )
+        MediaWiring.SearchMediaKind.COMMAND_ICON -> CommandPackImage(
+            commandId = media.mediaId,
+            contentDescription = null,
+            icon = true,
+            title = item.title,
+            boostOnMissing = false,
+            modifier = slot
+        )
+        MediaWiring.SearchMediaKind.BREED_PHOTO -> BreedPackImage(
+            breedId = media.mediaId,
+            breedName = item.title,
+            contentDescription = null,
+            boostOnMissing = false,
+            modifier = slot,
+            fallback = { DogAvatar(name = item.title, size = 48.dp) }
+        )
+        MediaWiring.SearchMediaKind.SOLVER_IMAGE -> SolverPackImage(
+            solverId = media.mediaId,
+            contentDescription = null,
+            title = item.title,
+            boostOnMissing = false,
+            modifier = slot
+        )
+        MediaWiring.SearchMediaKind.ARTICLE_THUMB -> ArticlePackImage(
+            articleId = media.mediaId,
+            contentDescription = null,
+            thumb = true,
+            title = item.title,
+            boostOnMissing = false,
+            modifier = slot
+        )
+        null -> Box(
+            modifier = slot.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            PawIcon(
+                name = when (item.kind.lowercase()) {
+                    "programme" -> PawIconName.Train
+                    "lesson" -> PawIconName.Play
+                    "command" -> PawIconName.Target
+                    "article" -> PawIconName.Book
+                    "solver" -> PawIconName.Heart
+                    "breed" -> PawIconName.Dog
+                    else -> PawIconName.Star
+                },
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -879,22 +1000,22 @@ fun CollectionsScreen(
 
     V2Screen(
         title = "Collections",
-        subtitle = "Curated paths and the things you saved.",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "hero") {
-            TealHero {
-                HeroEyebrow("Your library")
+            NotebookHero {
+                HeroEyebrow("Library")
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "${collections.size} collections,\n${visibleFavourites.size} favourites",
                     style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Medium,
                     color = Color.White
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Collections sequence the catalogue into a path, so you never wonder what comes next.",
+                    text = "Paths, in order.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
@@ -908,8 +1029,8 @@ fun CollectionsScreen(
         if (collections.isEmpty()) {
             item(key = "collections-empty") {
                 EmptyState(
-                    title = "Collections are on their way",
-                    body = "Curated paths arrive with the content packs. Favourites below work today."
+                    title = "No collections",
+                    body = "With packs."
                 )
             }
         }
@@ -917,7 +1038,7 @@ fun CollectionsScreen(
         items(collections.chunked(2), key = { row -> row.joinToString("-") { it.id } }) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 row.forEach { collection ->
-                    PawCard(
+                    NotebookBlock(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -928,13 +1049,17 @@ fun CollectionsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1.5f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(PawColors.tintFor(collection.tintIndex)),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
-                            DogIllustration(
+                            ScenePackImage(
+                                sceneKey = SceneMedia.breedSpotKey(
+                                    collection.id.hashCode()
+                                ),
                                 seed = collection.id.hashCode(),
                                 happy = true,
+                                boostOnMissing = false,
                                 modifier = Modifier.size(84.dp)
                             )
                         }
@@ -942,7 +1067,7 @@ fun CollectionsScreen(
                         Text(
                             text = collection.title,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -957,7 +1082,7 @@ fun CollectionsScreen(
                         Text(
                             text = "${collection.count} items",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -971,25 +1096,41 @@ fun CollectionsScreen(
         if (visibleFavourites.isEmpty()) {
             item(key = "favourites-empty") {
                 EmptyState(
-                    title = "No favourites yet",
-                    body = "Tap the heart on any programme, command or article and it will live here."
+                    title = "No favourites",
+                    body = "Tap a heart."
                 )
             }
         }
 
         items(visibleFavourites, key = { "fav-${it.id}" }) { favourite ->
-            PawCard(
+            NotebookBlock(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { onOpenFavourite(favourite.kind, favourite.id) }
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(icon = PawIconName.Heart, tintIndex = favourite.kind.hashCode())
+                    if (hasMediaThumb(
+                            favourite.kind, favourite.id,
+                            favourite.programmeId, favourite.coverLessonId
+                        )
+                    ) {
+                        MediaThumb(
+                            kind = favourite.kind, id = favourite.id,
+                            title = favourite.title,
+                            programmeId = favourite.programmeId,
+                            coverLessonId = favourite.coverLessonId
+                        )
+                    } else {
+                        IconBadge(
+                            icon = PawIconName.Heart,
+                            tintIndex = favourite.kind.hashCode()
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = favourite.title,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1034,67 +1175,67 @@ private data class PuppyWeekPlan(
     val health: String
 )
 
-/** PLACEHOLDER generator — replace with the sequenced, vet-reviewed calendar. */
+/** placeholder generator — replace with the sequenced, vet-reviewed calendar. */
 private fun puppyPlanFor(week: Int): PuppyWeekPlan = when {
     week <= 12 -> PuppyWeekPlan(
         phase = "Settling in",
-        focus = "Safety, sleep and your bond. Everything is new; keep the world small and kind.",
+        focus = "Safety, sleep, bond.",
         socialisation = listOf(
-            "Hear household sounds at low volume",
-            "Meet two calm adults at home",
-            "Walk on grass, tile and carpet",
-            "Ride in the car for five minutes"
+            "House sounds, quiet",
+            "Two calm adults",
+            "Grass, tile, carpet",
+            "Car, 5 min"
         ),
-        training = "Name recognition and hand-target games. Thirty seconds at a time, always ending on a win.",
-        health = "First vet visit and vaccination schedule. Weigh weekly; ribs should be easy to feel."
+        training = "Name, hand target. 30 sec.",
+        health = "Vet, vaccines. Weigh weekly."
     )
     week <= 16 -> PuppyWeekPlan(
-        phase = "Socialisation window",
-        focus = "The widest learning window of their life. Novelty now prevents fear later.",
+        phase = "Socialisation",
+        focus = "New things, gently.",
         socialisation = listOf(
-            "Watch traffic from a quiet distance",
-            "Meet a vaccinated, gentle adult dog",
-            "Hear a doorbell, then get a treat",
-            "Stand on a wobble board or cushion"
+            "Traffic, far",
+            "Calm adult dog",
+            "Doorbell, treat",
+            "Wobble board"
         ),
-        training = "Sit, hand target and the first recall games indoors. Reward check-ins on walks.",
-        health = "Second vaccinations and parasite prevention. Ask the vet about socialisation-safe outings."
+        training = "Sit, target, recall indoors.",
+        health = "Vaccines, parasites. Ask vet."
     )
     week <= 24 -> PuppyWeekPlan(
-        phase = "Confident explorer",
-        focus = "Teething, testing and growing independence. Routines carry you both.",
+        phase = "Explorer",
+        focus = "Teething. Routine.",
         socialisation = listOf(
-            "Cafe visit: settle under the table",
-            "Meet people in hats and uniforms",
-            "Hear fireworks recording, very quietly",
-            "Walk past a playground at a distance"
+            "Cafe settle",
+            "Hats, uniforms",
+            "Fireworks, quiet",
+            "Playground, far"
         ),
-        training = "Loose-lead foundations and leave-it. Short sessions, high-value rewards, real-world reps.",
-        health = "Teething checks and chew rotation. Discuss neutering timing with your vet."
+        training = "Loose lead, leave it.",
+        health = "Teeth, chews. Neutering: vet."
     )
     week <= 36 -> PuppyWeekPlan(
-        phase = "Adolescence begins",
-        focus = "Recall gets selective and energy spikes. This is normal, not naughty.",
+        phase = "Teen",
+        focus = "Selective recall. Normal.",
         socialisation = listOf(
-            "Neutral dog-passing on lead",
-            "New walking routes twice a week",
-            "Grooming and nail handling practice",
-            "Calm greetings: four paws down"
+            "Pass dogs calmly",
+            "New routes",
+            "Grooming, nails",
+            "Greet, paws down"
         ),
-        training = "Recall with a long line, impulse-control games, and settle practice in busier places.",
-        health = "Growth-plate aware exercise: avoid repetitive jumping. Keep weight lean."
+        training = "Long-line recall, settle.",
+        health = "No repetitive jumping. Lean."
     )
     else -> PuppyWeekPlan(
         phase = "Young adult",
-        focus = "Skills consolidate into habits. Proof behaviours in new places, one variable at a time.",
+        focus = "Proof skills, new places.",
         socialisation = listOf(
-            "Busy park settle at a distance",
-            "Travel practice: station or bus stop",
-            "Meet novel surfaces and obstacles",
-            "Relaxed vet-visit rehearsal"
+            "Park settle",
+            "Station, bus stop",
+            "New surfaces",
+            "Vet rehearsal"
         ),
-        training = "Distance, duration and distraction — raise one at a time. Add a trick for joy.",
-        health = "Annual health check planning. Transition to adult food when your vet advises."
+        training = "One variable at a time.",
+        health = "Annual check. Adult food: vet."
     )
 }
 
@@ -1102,6 +1243,8 @@ private fun puppyPlanFor(week: Int): PuppyWeekPlan = when {
 fun PuppyCalendarScreen(
     currentWeek: Int = 10,
     dogName: String = "Your puppy",
+    breedId: String? = null,
+    breedName: String = "",
     onOpenLesson: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -1112,12 +1255,12 @@ fun PuppyCalendarScreen(
     val doneCount = plan.socialisation.indices.count { checked[it] == true }
 
     V2Screen(
-        title = "Puppy calendar",
-        subtitle = "Week by week, from 8 to 52.",
+        title = "Puppy",
+        subtitle = "8–52 weeks",
         onBack = onBack
     ) {
         item(key = "hero") {
-            TealHero {
+            NotebookHero {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         HeroEyebrow(plan.phase)
@@ -1125,20 +1268,37 @@ fun PuppyCalendarScreen(
                         Text(
                             text = "Week $week",
                             style = MaterialTheme.typography.displayMedium,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Medium,
                             color = Color.White
                         )
                         Text(
                             text = if (week == currentWeek.coerceIn(8, 52)) {
                                 "$dogName is here now."
                             } else {
-                                "Previewing week $week."
+                                "Week $week"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.85f)
                         )
                     }
-                    DogIllustration(seed = week, happy = true, modifier = Modifier.size(104.dp))
+                    // Own breed's puppy photo when known (adult
+                    // fallback inside the resolver); Canvas otherwise.
+                    if (breedId != null) {
+                        BreedPackImage(
+                            breedId = breedId,
+                            breedName = breedName,
+                            puppy = true,
+                            contentDescription = null,
+                            modifier = Modifier.size(104.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    } else {
+                        ScenePackImage(
+                            sceneKey = "puppy_chihuahua",
+                            seed = week, happy = true,
+                            modifier = Modifier.size(104.dp)
+                        )
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
                 Slider(
@@ -1160,12 +1320,12 @@ fun PuppyCalendarScreen(
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SecondaryButton(
-                        text = "Previous week",
+                        text = "Prev",
                         enabled = week > 8,
                         modifier = Modifier.weight(1f)
                     ) { week = (week - 1).coerceAtLeast(8) }
                     PrimaryButton(
-                        text = "Next week",
+                        text = "Next",
                         enabled = week < 52,
                         modifier = Modifier.weight(1f)
                     ) { week = (week + 1).coerceAtMost(52) }
@@ -1174,14 +1334,14 @@ fun PuppyCalendarScreen(
         }
 
         item(key = "focus") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(icon = PawIconName.Target, tintIndex = 0)
                     Spacer(Modifier.width(14.dp))
                     Text(
-                        text = "This week's focus",
+                        text = "Focus",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     PlaceholderTag()
@@ -1192,15 +1352,15 @@ fun PuppyCalendarScreen(
         }
 
         item(key = "socialisation") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(icon = PawIconName.Dog, tintIndex = 2)
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Socialisation checklist",
+                            text = "Meet",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "$doneCount of ${plan.socialisation.size} done this week",
@@ -1210,7 +1370,7 @@ fun PuppyCalendarScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                PawProgressBar(
+                LeadLine(
                     progress = if (plan.socialisation.isEmpty()) 0f
                     else doneCount.toFloat() / plan.socialisation.size.toFloat()
                 )
@@ -1221,7 +1381,7 @@ fun PuppyCalendarScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(role = Role.Checkbox) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 checked[index] = !isChecked
@@ -1273,21 +1433,21 @@ fun PuppyCalendarScreen(
         }
 
         item(key = "training") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(icon = PawIconName.Train, tintIndex = 1)
                     Spacer(Modifier.width(14.dp))
                     Text(
                         text = "Training",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(plan.training, style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(16.dp))
                 PrimaryButton(
-                    text = "Open this week's lesson",
+                    text = "Lesson",
                     icon = PawIconName.Play,
                     modifier = Modifier.fillMaxWidth()
                 ) { onOpenLesson("puppy-week-$week") }
@@ -1295,21 +1455,21 @@ fun PuppyCalendarScreen(
         }
 
         item(key = "health") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(icon = PawIconName.Heart, tintIndex = 4)
                     Spacer(Modifier.width(14.dp))
                     Text(
                         text = "Health",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(plan.health, style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "General guidance only — your vet knows your puppy. PLACEHOLDER content pending vet review.",
+                    text = "General only. Vet knows best.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1349,35 +1509,35 @@ fun BehaviourDiaryScreen(
             listOfNotNull(
                 topTag?.let {
                     InsightUi(
-                        "Most logged: ${it.key}",
+                        "Most: ${it.key}",
                         "${it.value} of ${allEntries.size} entries. Patterns get clearer after a week of logging — keep going."
                     )
                 },
                 InsightUi(
-                    "Average intensity ${"%.1f".format(avg)} of 5",
-                    if (avg >= 3.5) "A lively stretch. Shorter, easier reps and more sleep usually help."
-                    else "A fairly settled stretch. Note what is working so you can repeat it."
+                    "Avg ${"%.1f".format(avg)}/5",
+                    if (avg >= 3.5) "Easier reps. More sleep."
+                    else "Settled. Repeat what works."
                 ),
                 if (calmWins > 0) InsightUi(
                     "$calmWins calm win${if (calmWins == 1) "" else "s"} logged",
-                    "Logging wins matters — they show the behaviour you are building, not just problems."
+                    "Log wins too."
                 ) else null
             )
         }
     }
 
     V2Screen(
-        title = "Behaviour diary",
-        subtitle = "Log it in ten seconds. Patterns appear over time.",
+        title = "Diary",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "add") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "What just happened?",
+                        text = "What happened?",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     PlaceholderTag()
@@ -1385,7 +1545,7 @@ fun BehaviourDiaryScreen(
                 Spacer(Modifier.height(14.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(tags, key = { it }) { item ->
-                        ChipPill(text = item, selected = tag == item) {
+                        FilterTab(text = item, selected = tag == item) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             tag = item
                             justAdded = false
@@ -1396,7 +1556,7 @@ fun BehaviourDiaryScreen(
                 Text(
                     text = "Intensity",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(
@@ -1410,7 +1570,7 @@ fun BehaviourDiaryScreen(
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (filled) PawColors.AmberSoft
+                                    if (filled) MaterialTheme.colorScheme.secondaryContainer
                                     else MaterialTheme.colorScheme.surfaceVariant
                                 )
                                 .clickable(role = Role.Button) {
@@ -1425,21 +1585,21 @@ fun BehaviourDiaryScreen(
                         ) {
                             PawPrint(
                                 modifier = Modifier.size(24.dp),
-                                color = if (filled) PawColors.AmberDeep
+                                color = if (filled) MaterialTheme.colorScheme.onSecondaryContainer
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     Text(
                         text = when (intensity) {
-                            1 -> "Barely a blip"
+                            1 -> "Mild"
                             2 -> "Mild"
                             3 -> "Noticeable"
                             4 -> "Strong"
-                            else -> "Full meltdown"
+                            else -> "Intense"
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1448,13 +1608,13 @@ fun BehaviourDiaryScreen(
                     value = note,
                     onValueChange = { note = it; justAdded = false },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("What triggered it? What helped?") },
+                    placeholder = { Text("Trigger? Helped?") },
                     minLines = 2,
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(10.dp)
                 )
                 Spacer(Modifier.height(16.dp))
                 PrimaryButton(
-                    text = if (justAdded) "Logged — nice work" else "Log entry",
+                    text = if (justAdded) "Logged" else "Log",
                     icon = if (justAdded) PawIconName.Check else PawIconName.Plus,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1474,9 +1634,9 @@ fun BehaviourDiaryScreen(
         }
 
         if (shownInsights.isNotEmpty()) {
-            item(key = "insights-title") { SectionTitle(title = "Pattern insights") }
+            item(key = "insights-title") { SectionTitle(title = "Patterns") }
             items(shownInsights, key = { it.title }) { insight ->
-                PawCard(modifier = Modifier.fillMaxWidth()) {
+                NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.Top) {
                         IconBadge(icon = PawIconName.Sparkle, tintIndex = insight.title.hashCode())
                         Spacer(Modifier.width(14.dp))
@@ -1484,7 +1644,7 @@ fun BehaviourDiaryScreen(
                             Text(
                                 text = insight.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -1498,25 +1658,25 @@ fun BehaviourDiaryScreen(
             }
         }
 
-        item(key = "entries-title") { SectionTitle(title = "Recent entries") }
+        item(key = "entries-title") { SectionTitle(title = "Entries") }
 
         if (allEntries.isEmpty()) {
             item(key = "entries-empty") {
                 EmptyState(
-                    title = "No entries yet",
-                    body = "Log the next bark, pull or calm win above. A week of entries reveals the pattern."
+                    title = "No entries",
+                    body = "Log above.",
                 )
             }
         }
 
         items(allEntries, key = { it.id }) { entry ->
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     V2Pill(
                         text = entry.tag,
-                        container = if (entry.tag == "Calm win") PawColors.SageSoft
+                        container = if (entry.tag == "Calm win") MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.primaryContainer,
-                        content = if (entry.tag == "Calm win") PawColors.Success
+                        content = if (entry.tag == "Calm win") MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Spacer(Modifier.width(10.dp))
@@ -1530,7 +1690,7 @@ fun BehaviourDiaryScreen(
                         for (level in 1..5) {
                             PawPrint(
                                 modifier = Modifier.size(15.dp),
-                                color = if (level <= entry.intensity) PawColors.Amber
+                                color = if (level <= entry.intensity) MaterialTheme.colorScheme.secondary
                                 else MaterialTheme.colorScheme.surfaceVariant
                             )
                         }
@@ -1558,28 +1718,28 @@ fun GamesScreen(
 
     V2Screen(
         title = "Games",
-        subtitle = "Two minutes of play that secretly trains.",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "hero") {
-            TealHero {
+            NotebookHero {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        HeroEyebrow("Session score")
+                        HeroEyebrow("Score")
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = "$totalScore pts",
                             style = MaterialTheme.typography.displayMedium,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Medium,
                             color = Color.White
                         )
                         Text(
-                            text = "Play with $dogName. Treats ready, sessions short.",
+                            text = "Treats ready.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.85f)
                         )
                     }
-                    DogIllustration(seed = 7, happy = true, modifier = Modifier.size(104.dp))
+                    ScenePackImage(sceneKey = "games-enrichment", seed = 7, happy = true, modifier = Modifier.size(104.dp))
                 }
             }
         }
@@ -1587,7 +1747,7 @@ fun GamesScreen(
         item(key = "picker") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(games, key = { it }) { item ->
-                    ChipPill(text = item, selected = game == item) { game = item }
+                    FilterTab(text = item, selected = game == item) { game = item }
                 }
             }
         }
@@ -1620,15 +1780,15 @@ private fun NameGame(dogName: String, onScore: (Int) -> Unit) {
         }
     }
 
-    PawCard(modifier = Modifier.fillMaxWidth()) {
+    NotebookBlock(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "Name Game",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Wait for the signal, say $dogName's name once, and tap the pad the instant they look at you. Faster look, more points.",
+            text = "Signal → name once → tap on look.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1637,19 +1797,12 @@ private fun NameGame(dogName: String, onScore: (Int) -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 190.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(
                     when (phase) {
-                        "ready" -> PawColors.amberGradient
-                        "waiting" -> Brush.linearGradient(
-                            listOf(PawColors.TealBright, PawColors.Teal)
-                        )
-                        else -> Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        )
+                        "ready" -> MaterialTheme.colorScheme.secondary
+                        "waiting" -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.surfaceVariant
                     }
                 )
                 .clickable(role = Role.Button) {
@@ -1672,9 +1825,9 @@ private fun NameGame(dogName: String, onScore: (Int) -> Unit) {
                 }
                 .semantics {
                     contentDescription = when (phase) {
-                        "ready" -> "Say the name now and tap when your dog looks"
-                        "waiting" -> "Wait for the signal"
-                        else -> "Tap to start the Name Game"
+                        "ready" -> "Name now. Tap on look."
+                        "waiting" -> "Wait…"
+                        else -> "Tap to start"
                     }
                 }
                 .padding(24.dp),
@@ -1683,20 +1836,20 @@ private fun NameGame(dogName: String, onScore: (Int) -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 PawPrint(
                     modifier = Modifier.size(44.dp),
-                    color = if (phase == "ready") PawColors.Ink else Color.White.copy(alpha = 0.9f)
+                    color = if (phase == "ready") MaterialTheme.colorScheme.onSecondary else Color.White.copy(alpha = 0.9f)
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = when (phase) {
                         "waiting" -> "Wait for it…"
-                        "ready" -> "Say the name — tap on the look!"
-                        "early" -> "Too soon. Tap to retry."
+                        "ready" -> "Name — tap!"
+                        "early" -> "Too soon. Retry."
                         "done" -> "${lastMs}ms — tap to go again"
                         else -> "Tap to start"
                     },
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (phase == "ready") PawColors.Ink
+                    fontWeight = FontWeight.Medium,
+                    color = if (phase == "ready") MaterialTheme.colorScheme.onSecondary
                     else if (phase == "waiting") Color.White
                     else MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
@@ -1735,15 +1888,15 @@ private fun FindItGame(dogName: String, onScore: (Int) -> Unit) {
         }
     }
 
-    PawCard(modifier = Modifier.fillMaxWidth()) {
+    NotebookBlock(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "Find It",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Hide a treat under one cup while $dogName watches, shuffle, then let them nose-tap a cup. Tap the cup they choose.",
+            text = "Hide, shuffle, tap their cup.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1764,22 +1917,22 @@ private fun FindItGame(dogName: String, onScore: (Int) -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(0.85f)
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(
                                 when {
-                                    revealed && hasTreat -> PawColors.AmberSoft
-                                    phase == "revealed" && isPicked -> PawColors.CoralSoft
-                                    else -> PawColors.tintFor(cupId + 1)
+                                    revealed && hasTreat -> MaterialTheme.colorScheme.secondaryContainer
+                                    phase == "revealed" && isPicked -> MaterialTheme.colorScheme.errorContainer
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
                                 }
                             )
                             .border(
                                 width = if (isPicked && phase == "revealed") 2.dp else 1.dp,
                                 color = when {
-                                    revealed && hasTreat -> PawColors.Amber
-                                    phase == "revealed" && isPicked -> PawColors.Coral
+                                    revealed && hasTreat -> MaterialTheme.colorScheme.secondary
+                                    phase == "revealed" && isPicked -> MaterialTheme.colorScheme.error
                                     else -> MaterialTheme.colorScheme.outlineVariant
                                 },
-                                shape = RoundedCornerShape(22.dp)
+                                shape = RoundedCornerShape(16.dp)
                             )
                             .clickable(enabled = phase == "guess", role = Role.Button) {
                                 picked = cupId
@@ -1801,12 +1954,12 @@ private fun FindItGame(dogName: String, onScore: (Int) -> Unit) {
                             PawIcon(
                                 PawIconName.Star,
                                 modifier = Modifier.size(40.dp),
-                                tint = PawColors.AmberDeep
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         } else {
                             PawPrint(
                                 modifier = Modifier.size(38.dp),
-                                color = PawColors.accentFor(cupId + 1)
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -1822,23 +1975,23 @@ private fun FindItGame(dogName: String, onScore: (Int) -> Unit) {
         Spacer(Modifier.height(16.dp))
         Text(
             text = when (phase) {
-                "show" -> "Watch the treat… shuffling now."
-                "guess" -> "Which cup? Let $dogName choose."
+                "show" -> "Shuffling…"
+                "guess" -> "Which cup?"
                 "revealed" -> if (picked == treatCup) {
-                    "Found it. Streak of $streak — reward big."
+                    "Found. Streak $streak."
                 } else {
-                    "Not that one. Show them the treat and reset, no fuss."
+                    "No. Show, reset."
                 }
                 else -> "Streak: $streak"
             },
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(14.dp))
         PrimaryButton(
             text = when (phase) {
                 "idle" -> "Hide the treat"
-                "show", "guess" -> "Round in play…"
+                "show", "guess" -> "Playing…"
                 else -> "Play again"
             },
             enabled = phase == "idle" || phase == "revealed",
@@ -1875,15 +2028,15 @@ private fun CalmDownGame(dogName: String, onScore: (Int) -> Unit) {
     val checkpoint = (elapsed / 5f).toInt() // a checkpoint every 5s
     val inWindow = phase == "running" && checkpoint >= 1 &&
         (elapsed - checkpoint * 5f) <= 2f && scoredCheckpoint < checkpoint
-    PawCard(modifier = Modifier.fillMaxWidth()) {
+    NotebookBlock(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "Calm Down",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Ask $dogName to settle. Every 5 seconds a calm-check window opens — tap the pad while they are still settled to score.",
+            text = "Settle. Tap while calm.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1906,22 +2059,22 @@ private fun CalmDownGame(dogName: String, onScore: (Int) -> Unit) {
             text = when (phase) {
                 "idle" -> "30 seconds of calm. Mat down, treats ready."
                 "running" -> if (inWindow) {
-                    "Still settled? Tap now."
+                    "Tap now."
                 } else {
-                    "Breathe slow. Next calm-check soon."
+                    "Breathe…"
                 }
                 else -> "Scored $hits of 6 calm-checks${if (misses > 0) ", $misses early taps" else ""}. " +
-                    if (hits >= 5) "Beautiful settle." else "Calm is a skill — it builds."
+                    if (hits >= 5) "Beautiful." else "Building."
             },
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(14.dp))
         if (phase == "running") {
             PrimaryButton(
-                text = if (inWindow) "Still calm — score it" else "Wait for the window…",
+                text = if (inWindow) "Tap" else "Wait…",
                 icon = PawIconName.Heart,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1977,8 +2130,8 @@ fun BreedIdQuizScreen(
     val current = questions.getOrNull(index)
 
     V2Screen(
-        title = "Breed ID quiz",
-        subtitle = "Five clues. How well do you know dogs?",
+        title = "Breed quiz",
+        subtitle = "5 clues",
         onBack = onBack
     ) {
         if (!finished && current != null) {
@@ -1987,40 +2140,58 @@ fun BreedIdQuizScreen(
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Question ${index + 1} of ${questions.size}",
+                            text = "${index + 1}/${questions.size}",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
                         V2Pill(
                             text = "Score $score",
-                            container = PawColors.AmberSoft,
-                            content = PawColors.AmberDeep
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                         Spacer(Modifier.width(8.dp))
                         PlaceholderTag()
                     }
                     Spacer(Modifier.height(10.dp))
-                    PawProgressBar(progress = index.toFloat() / questions.size.toFloat())
+                    LeadLine(progress = index.toFloat() / questions.size.toFloat())
                 }
             }
 
             item(key = "clue") {
-                TealHero {
-                    HeroEyebrow("Which breed is this?")
+                NotebookHero {
+                    HeroEyebrow("Breed?")
                     Spacer(Modifier.height(10.dp))
-                    DogIllustration(
-                        seed = answer.name.hashCode(),
-                        happy = true,
-                        modifier = Modifier
-                            .size(120.dp)
-                            .align(Alignment.CenterHorizontally)
-                    )
+                    // Photo-ID question: the breed's own photo
+                    // (breed-media.all), clue text as the hint.
+                    // Placeholder breeds have no id and keep the dog.
+                    if (answer.id.isNotBlank()) {
+                        BreedPackImage(
+                            breedId = answer.id,
+                            breedName = answer.name,
+                            contentDescription = "Which breed is this?",
+                            modifier = Modifier
+                                .size(160.dp)
+                                .align(Alignment.CenterHorizontally)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    } else {
+                        ScenePackImage(
+                            sceneKey = SceneMedia.breedSpotKey(
+                                answer.name.hashCode()
+                            ),
+                            seed = answer.name.hashCode(),
+                            happy = true,
+                            modifier = Modifier
+                                .size(120.dp)
+                                .align(Alignment.CenterHorizontally)
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = answer.clue,
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = Color.White,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -2040,7 +2211,7 @@ fun BreedIdQuizScreen(
                 val isPicked = picked == option.name
                 val isAnswer = option.name == answer.name
                 val revealed = picked != null
-                PawCard(
+                NotebookBlock(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = if (revealed) null else {
                         {
@@ -2056,8 +2227,8 @@ fun BreedIdQuizScreen(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        revealed && isAnswer -> PawColors.Success
-                                        revealed && isPicked -> PawColors.Error
+                                        revealed && isAnswer -> MaterialTheme.colorScheme.primary
+                                        revealed && isPicked -> MaterialTheme.colorScheme.error
                                         else -> MaterialTheme.colorScheme.primaryContainer
                                     }
                                 ),
@@ -2078,15 +2249,24 @@ fun BreedIdQuizScreen(
                         Text(
                             text = option.name,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
                         if (revealed && isAnswer) {
+                            ScenePackImage(
+                                sceneKey = "quiz_correct_corgi",
+                                contentDescription = null,
+                                modifier = Modifier.size(36.dp)
+                                    .clip(RoundedCornerShape(9.dp)),
+                                boostOnMissing = false,
+                                quietFallback = true
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Correct",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = PawColors.Success
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -2098,12 +2278,12 @@ fun BreedIdQuizScreen(
                     Column {
                         Text(
                             text = if (picked == answer.name) {
-                                "Exactly right — ${answer.name}."
+                                "Right — ${answer.name}."
                             } else {
-                                "That was the ${answer.name}. ${answer.temperament}."
+                                "${answer.name}. ${answer.temperament}."
                             },
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                         Spacer(Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2112,7 +2292,7 @@ fun BreedIdQuizScreen(
                                 modifier = Modifier.weight(1f)
                             ) { onOpenBreed(answer.name) }
                             PrimaryButton(
-                                text = if (index == questions.lastIndex) "See result" else "Next clue",
+                                text = if (index == questions.lastIndex) "Result" else "Next",
                                 modifier = Modifier.weight(1f)
                             ) {
                                 index++
@@ -2124,8 +2304,8 @@ fun BreedIdQuizScreen(
             }
         } else {
             item(key = "result") {
-                TealHero {
-                    HeroEyebrow("Quiz complete")
+                NotebookHero {
+                    HeroEyebrow("Done")
                     Spacer(Modifier.height(10.dp))
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         ProgressRing(
@@ -2141,13 +2321,13 @@ fun BreedIdQuizScreen(
                     Text(
                         text = when {
                             score == questions.size && questions.isNotEmpty() ->
-                                "Flawless. The dog park fears your knowledge."
-                            score >= questions.size - 1 -> "Sharp eye — nearly perfect."
-                            score >= 3 -> "Solid. A few breeds still fool you."
-                            else -> "Every expert started somewhere. The guides help."
+                                "Flawless."
+                            score >= questions.size - 1 -> "Nearly perfect."
+                            score >= 3 -> "Solid."
+                            else -> "Guides help."
                         },
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = Color.White,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -2160,7 +2340,7 @@ fun BreedIdQuizScreen(
                     ) { seed++ }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Breed clues are PLACEHOLDER until the 786-breed guide pack lands.",
+                        text = "Placeholder clues.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.8f),
                         textAlign = TextAlign.Center,
@@ -2194,30 +2374,30 @@ fun FamilyShareScreen(
     fun validate(code: String): String? {
         val cleaned = code.trim().uppercase()
         return when {
-            cleaned.isEmpty() -> "Paste a code first."
-            cleaned.length < 8 -> "That code looks too short — check for missing characters."
+            cleaned.isEmpty() -> "Paste code."
+            cleaned.length < 8 -> "Too short."
             !cleaned.all { it.isLetterOrDigit() || it == '-' } ->
-                "Codes use letters, numbers and dashes only."
-            cleaned == shareCode.uppercase() -> "That is this device's own code."
+                "Letters, numbers, dashes."
+            cleaned == shareCode.uppercase() -> "Own code."
             else -> null
         }
     }
 
     V2Screen(
-        title = "Family share",
-        subtitle = "Same dog, every phone in the house. No account needed.",
+        title = "Family",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "code-hero") {
-            TealHero {
-                HeroEyebrow("This device's code")
+            NotebookHero {
+                HeroEyebrow("Code")
                 Spacer(Modifier.height(12.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                         .semantics { contentDescription = "Share code $shareCode" }
                         .padding(vertical = 20.dp, horizontal = 16.dp),
                     contentAlignment = Alignment.Center
@@ -2226,21 +2406,21 @@ fun FamilyShareScreen(
                         text = shareCode,
                         style = MaterialTheme.typography.headlineLarge,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         color = Color.White,
                         textAlign = TextAlign.Center
                     )
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Share this code with family. It carries your dogs, progress, favourites and reminders — nothing leaves the device until you send it.",
+                    text = "Share with family.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrimaryButton(
-                        text = if (copied) "Copied" else "Copy code",
+                        text = if (copied) "Copied" else "Copy",
                         icon = if (copied) PawIconName.Check else PawIconName.Book,
                         modifier = Modifier.weight(1f)
                     ) {
@@ -2268,18 +2448,18 @@ fun FamilyShareScreen(
         }
 
         item(key = "what-transfers") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "What travels with the code",
+                    text = "Includes",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(12.dp))
                 listOf(
-                    "Dog profiles and photos",
-                    "Programme progress, streaks and points",
-                    "Favourites, diary and moments",
-                    "Reminders and wellness history"
+                    "Dogs, photos",
+                    "Progress, streaks",
+                    "Favourites, diary",
+                    "Reminders, wellness"
                 ).forEach { line ->
                     Row(
                         modifier = Modifier
@@ -2291,13 +2471,13 @@ fun FamilyShareScreen(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(PawColors.SageSoft),
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             PawIcon(
                                 PawIconName.Check,
                                 modifier = Modifier.size(16.dp),
-                                tint = PawColors.Success
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         Spacer(Modifier.width(12.dp))
@@ -2308,15 +2488,15 @@ fun FamilyShareScreen(
         }
 
         item(key = "import") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Join with a code",
+                    text = "Join",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Enter the code from another phone. Importing merges progress and keeps the higher streak.",
+                    text = "Code from other phone.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2335,11 +2515,11 @@ fun FamilyShareScreen(
                     supportingText = {
                         when {
                             importError != null -> Text(importError!!)
-                            importDone -> Text("Family linked. Welcome aboard.")
-                            else -> Text("Codes are not case-sensitive.")
+                            importDone -> Text("Linked.")
+                            else -> Text("Any case.")
                         }
                     },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(10.dp),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Characters,
                         imeAction = ImeAction.Done
@@ -2347,7 +2527,7 @@ fun FamilyShareScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 PrimaryButton(
-                    text = if (importDone) "Linked" else "Import and link",
+                    text = if (importDone) "Linked" else "Link",
                     icon = if (importDone) PawIconName.Check else PawIconName.Download,
                     enabled = !importDone,
                     modifier = Modifier.fillMaxWidth()
@@ -2358,7 +2538,7 @@ fun FamilyShareScreen(
                     } else if (onImportCode(importText.trim().uppercase())) {
                         importDone = true
                     } else {
-                        importError = "That code could not be read. Ask for a fresh one."
+                        importError = "Unreadable. Fresh code?"
                     }
                 }
             }
@@ -2386,40 +2566,40 @@ fun MomentsScreen(
 
     V2Screen(
         title = "Moments",
-        subtitle = "The small wins, kept.",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "hero") {
-            TealHero {
+            NotebookHero {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        HeroEyebrow("Journal")
+                        HeroEyebrow("Wins")
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = "${all.size} moments\nand counting",
                             style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Medium,
                             color = Color.White
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Training is a story. This is where it gets told.",
+                            text = "Wins, kept.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.85f)
                         )
                     }
-                    DogIllustration(seed = 11, happy = true, modifier = Modifier.size(104.dp))
+                    ScenePackImage(sceneKey = "celebration_graduation_collie", seed = 11, happy = true, modifier = Modifier.size(104.dp))
                 }
             }
         }
 
         item(key = "add") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Add a moment",
+                        text = "Add",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     PlaceholderTag()
@@ -2429,18 +2609,18 @@ fun MomentsScreen(
                     value = title,
                     onValueChange = { title = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Title — first beach recall") },
+                    placeholder = { Text("Title") },
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(10.dp)
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("What happened? How did it feel?") },
+                    placeholder = { Text("Note") },
                     minLines = 2,
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(10.dp)
                 )
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2448,10 +2628,10 @@ fun MomentsScreen(
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onPickPhoto()
                         photoNote =
-                            "Photo picker is a PLACEHOLDER — wiring lands with the media lane."
+                            "Photo: placeholder."
                     }
                     PrimaryButton(
-                        text = "Save moment",
+                        text = "Save",
                         icon = PawIconName.Heart,
                         enabled = title.isNotBlank() || note.isNotBlank(),
                         modifier = Modifier.weight(1f)
@@ -2483,8 +2663,8 @@ fun MomentsScreen(
         if (all.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    title = "Your story starts here",
-                    body = "Save the first small win above — a look, a settle, a brave step."
+                    title = "No moments",
+                    body = "Add above.",
                 )
             }
         }
@@ -2492,13 +2672,13 @@ fun MomentsScreen(
         items(all.chunked(2), key = { row -> row.joinToString("-") { it.id } }) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 row.forEach { moment ->
-                    PawCard(modifier = Modifier.weight(1f)) {
+                    NotebookBlock(modifier = Modifier.weight(1f)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1.15f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(PawColors.tintFor(moment.id.hashCode()))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .semantics {
                                     contentDescription = if (moment.hasPhoto) {
                                         "Photo placeholder for ${moment.title}"
@@ -2508,9 +2688,13 @@ fun MomentsScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            DogIllustration(
+                            ScenePackImage(
+                                sceneKey = SceneMedia.breedSpotKey(
+                                    moment.id.hashCode()
+                                ),
                                 seed = moment.id.hashCode(),
                                 happy = true,
+                                boostOnMissing = false,
                                 modifier = Modifier.size(92.dp)
                             )
                             if (moment.hasPhoto) {
@@ -2523,16 +2707,16 @@ fun MomentsScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = moment.dateLabel.uppercase(),
+                            text = moment.dateLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = moment.title,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2607,24 +2791,24 @@ fun TrainerAudioScreen(
     }
 
     V2Screen(
-        title = "Trainer tips",
-        subtitle = "Short audio lessons for walks and commutes.",
+        title = "Audio",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "now-playing") {
-            TealHero {
-                HeroEyebrow(if (playing) "Now playing" else "Trainer audio")
+            NotebookHero {
+                HeroEyebrow(if (playing) "Playing" else "Audio")
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = current?.title ?: "Pick a tip to start",
+                    text = current?.title ?: "Pick one",
                     style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Medium,
                     color = Color.White
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = current?.subtitle
-                        ?: "Three to six minutes each. Listen while you walk — eyes on your dog.",
+                        ?: "3–6 min each.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
@@ -2673,7 +2857,7 @@ fun TrainerAudioScreen(
                     Spacer(Modifier.height(14.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(speeds, key = { it }) { option ->
-                            ChipPill(
+                            FilterTab(
                                 text = "${option}x",
                                 selected = speed == option
                             ) { speed = option }
@@ -2684,27 +2868,27 @@ fun TrainerAudioScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Playback is simulated in this build — the real audio engine lands with the media lane. PLACEHOLDER",
+                    text = "Simulated playback.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.75f)
                 )
             }
         }
 
-        item(key = "tracks-title") { SectionTitle(title = "All tips") }
+        item(key = "tracks-title") { SectionTitle(title = "Tips") }
 
         if (tracks.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    title = "No audio yet",
-                    body = "Trainer tips arrive with the audio pack. Download it from Content packs."
+                    title = "No audio",
+                    body = "With pack.",
                 )
             }
         }
 
         items(tracks, key = { it.id }) { track ->
             val isCurrent = track.id == currentId
-            PawCard(
+            NotebookBlock(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { toggle(track) }
             ) {
@@ -2714,10 +2898,8 @@ fun TrainerAudioScreen(
                             .size(56.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isCurrent) PawColors.amberGradient
-                                else Brush.linearGradient(
-                                    listOf(PawColors.TealSoft, PawColors.TealSoft)
-                                )
+                                if (isCurrent) MaterialTheme.colorScheme.secondary
+                                else MaterialTheme.colorScheme.primaryContainer
                             )
                             .semantics {
                                 contentDescription = when {
@@ -2731,7 +2913,7 @@ fun TrainerAudioScreen(
                         PawIcon(
                             name = if (isCurrent && playing) PawIconName.Pause else PawIconName.Play,
                             modifier = Modifier.size(26.dp),
-                            tint = if (isCurrent) PawColors.Ink else PawColors.Teal
+                            tint = if (isCurrent) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.primary
                         )
                     }
                     Spacer(Modifier.width(14.dp))
@@ -2740,13 +2922,12 @@ fun TrainerAudioScreen(
                             Text(
                                 text = track.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(Modifier.width(8.dp))
-                            LockBadge(track.premium)
                         }
                         Text(
                             text = track.subtitle,
@@ -2764,7 +2945,7 @@ fun TrainerAudioScreen(
                                 }
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -2776,7 +2957,7 @@ fun TrainerAudioScreen(
                 }
                 if (isCurrent) {
                     Spacer(Modifier.height(12.dp))
-                    PawProgressBar(
+                    LeadLine(
                         progress = if (track.durationSec == 0) 0f
                         else positionSec / track.durationSec.toFloat()
                     )
@@ -2807,36 +2988,36 @@ fun WellnessTrendsScreen(
     } else 0f
 
     V2Screen(
-        title = "Wellness trends",
-        subtitle = "How $dogName is doing, over time.",
+        title = "Wellness",
+        subtitle = null,
         onBack = onBack
     ) {
         item(key = "hero") {
-            TealHero {
-                HeroEyebrow("Wellness score")
+            NotebookHero {
+                HeroEyebrow("Score")
                 Spacer(Modifier.height(8.dp))
                 if (latest != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = latest.value.roundToInt().toString(),
                             style = MaterialTheme.typography.displayMedium,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Medium,
                             color = Color.White
                         )
                         Spacer(Modifier.width(14.dp))
                         Column {
                             V2Pill(
                                 text = when {
-                                    delta > 0.5f -> "Up ${delta.roundToInt()} since ${first?.label}"
-                                    delta < -0.5f -> "Down ${(-delta).roundToInt()} since ${first?.label}"
-                                    else -> "Steady since ${first?.label}"
+                                    delta > 0.5f -> "+${delta.roundToInt()}"
+                                    delta < -0.5f -> "-${(-delta).roundToInt()}"
+                                    else -> "Steady"
                                 },
-                                container = PawColors.AmberSoft,
-                                content = PawColors.AmberDeep
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Average ${average.roundToInt()} across ${points.size} checks.",
+                                text = "Avg ${average.roundToInt()} · ${points.size}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.85f)
                             )
@@ -2844,14 +3025,14 @@ fun WellnessTrendsScreen(
                     }
                 } else {
                     Text(
-                        text = "No checks yet",
+                        text = "No checks",
                         style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         color = Color.White
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Your first wellness check starts the trend line.",
+                        text = "Check in, in Care.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.85f)
                     )
@@ -2862,18 +3043,18 @@ fun WellnessTrendsScreen(
         }
 
         item(key = "wellness-chart") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(icon = PawIconName.Chart, tintIndex = 0)
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Wellness score",
+                            text = "Score",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "Higher is better, 0-100",
+                            text = "0–100",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2883,21 +3064,21 @@ fun WellnessTrendsScreen(
                 if (points.size >= 2) {
                     TrendChart(
                         points = points,
-                        lineColor = PawColors.Teal,
-                        fillColor = PawColors.TealSoft,
+                        lineColor = MaterialTheme.colorScheme.primary,
+                        fillColor = MaterialTheme.colorScheme.primaryContainer,
                         unit = ""
                     )
                 } else {
                     EmptyState(
-                        title = "Not enough data yet",
-                        body = "Two or more wellness checks draw the trend. The first one takes a minute."
+                        title = "No trend",
+                        body = "2 checks needed.",
                     )
                 }
             }
         }
 
         item(key = "weight-chart") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(icon = PawIconName.Target, tintIndex = 1)
                     Spacer(Modifier.width(14.dp))
@@ -2905,7 +3086,7 @@ fun WellnessTrendsScreen(
                         Text(
                             text = "Weight",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = if (latestWeight != null) {
@@ -2914,7 +3095,7 @@ fun WellnessTrendsScreen(
                                         "  •  ${if (weightDelta >= 0) "+" else ""}${"%.1f".format(weightDelta)} kg overall"
                                     } else ""
                             } else {
-                                "Log a weight to start the line"
+                                "Add in Care"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2925,43 +3106,43 @@ fun WellnessTrendsScreen(
                 if (weightPoints.size >= 2) {
                     TrendChart(
                         points = weightPoints,
-                        lineColor = PawColors.AmberDeep,
-                        fillColor = PawColors.AmberSoft,
+                        lineColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        fillColor = MaterialTheme.colorScheme.secondaryContainer,
                         unit = " kg"
                     )
                 } else {
                     EmptyState(
-                        title = "No weight trend yet",
-                        body = "Weigh-ins from vet visits or home scales will chart here."
+                        title = "No weights",
+                        body = "Add in Care.",
                     )
                 }
             }
         }
 
         item(key = "reading") {
-            PawCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookBlock(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Reading the trend",
+                    text = "Trend",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = when {
                         points.size < 2 ->
-                            "Once checks accumulate, this space explains what moved the score and what to do next."
+                            "More checks, clearer trend."
                         delta > 0.5f ->
-                            "The score is climbing. Whatever changed in routine, sleep or training load — keep it."
+                            "Climbing. Keep routine."
                         delta < -0.5f ->
-                            "The score dipped. Look for changes in appetite, sleep or exercise, and mention it at the next vet visit if it continues."
+                            "Dipped. Vet if it continues."
                         else ->
-                            "Holding steady is a good sign. Consistency in routine is doing its job."
+                            "Steady."
                     },
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Trends support, never replace, veterinary advice. PLACEHOLDER scoring until wellness rules are confirmed.",
+                    text = "Not vet advice.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2984,6 +3165,7 @@ private fun TrendChart(
     val paddedMax = max + span * 0.15f
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val dotRing = MaterialTheme.colorScheme.surface
+    val latestDot = MaterialTheme.colorScheme.secondary
 
     Column {
         Canvas(
@@ -3049,7 +3231,7 @@ private fun TrendChart(
                 val isLatest = i == coords.lastIndex
                 drawCircle(dotRing, radius = if (isLatest) 7.dp.toPx() else 5.dp.toPx(), center = offset)
                 drawCircle(
-                    if (isLatest) PawColors.Amber else lineColor,
+                    if (isLatest) latestDot else lineColor,
                     radius = if (isLatest) 5.dp.toPx() else 3.5.dp.toPx(),
                     center = offset
                 )
@@ -3068,7 +3250,7 @@ private fun TrendChart(
             Text(
                 text = "Low ${formatTrendValue(min)}$unit  •  High ${formatTrendValue(max)}$unit",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
